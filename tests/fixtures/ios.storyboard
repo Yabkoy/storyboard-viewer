@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0">
+<scenes>
+<scene sceneID="A1"><objects>
+<viewController id="VC1" customClass="LoginVC" sceneMemberID="viewController">
+<view key="view" contentMode="scaleToFill" id="V1">
+<rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
+<subviews>
+<label opaque="NO" text="Witaj" textAlignment="center" id="L1"><rect key="frame" x="20" y="100" width="335" height="21"/></label>
+<textField borderStyle="roundedRect" placeholder="Login" id="TF1"><rect key="frame" x="20" y="140" width="335" height="34"/></textField>
+<button id="B1"><rect key="frame" x="20" y="200" width="335" height="44"/>
+<state key="normal" title="Zaloguj"/>
+<connections>
+<action selector="loginTapped:" destination="VC1" eventType="touchUpInside" id="X1"/>
+<segue destination="VC2" kind="show" identifier="toHome" id="S1"/>
+</connections></button>
+</subviews>
+<color key="backgroundColor" white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</view>
+<connections><outlet property="userField" destination="TF1" id="O1"/></connections>
+</viewController></objects></scene>
+<scene sceneID="A2"><objects><viewController id="VC2" customClass="HomeVC" sceneMemberID="viewController"><view key="view" id="V2"><rect key="frame" x="0" y="0" width="375" height="667"/></view></viewController></objects></scene>
+</scenes></document>
