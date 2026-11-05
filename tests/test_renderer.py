@@ -3,7 +3,9 @@ import unittest
 
 from storyboard_viewer.images import ImageIndex
 from storyboard_viewer.model import Storyboard
+from storyboard_viewer.style import Pal
 from storyboard_viewer.renderer import Renderer
+from storyboard_viewer.themes import ACCENTS, THEMES, get_theme
 from support import IOS, MAC, PROJECT, needs_pil
 
 PAD, TITLE = Renderer.PAD, Renderer.TITLE
@@ -94,6 +96,95 @@ class RendererTests(unittest.TestCase):
                     '<viewController id="a"/></objects></scene></scenes></document>')
         sb = Storyboard(f.name)
         self.assertIsNone(Renderer(sb, ImageIndex()).render(sb.scenes[0]))
+
+
+@needs_pil
+class ThemeRenderTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.sb = Storyboard(MAC)
+        cls.scene = cls.sb.scenes[1]
+        cls.images = ImageIndex()
+        cls.images.scan(PROJECT)
+
+    def render(self, theme, dark=False, accent="blue", **kw):
+        r = Renderer(self.sb, self.images, dark=dark, theme=theme, accent=accent, **kw)
+        return r, r.render(self.scene)
+
+    def test_every_theme_renders_in_both_appearances(self):
+        for t in THEMES:
+            for dark in (False, True):
+                with self.subTest(theme=t.id, dark=dark):
+                    r, img = self.render(t.id, dark)
+                    self.assertIsNotNone(img)
+                    self.assertEqual(img.size, (760 + 2 * PAD, 460 + t.title_h + 2 * PAD))
+                    self.assertTrue(r.boxes)
+
+    def test_every_theme_produces_a_different_picture(self):
+        pics = {t.id: self.render(t.id)[1].tobytes() for t in THEMES}
+        self.assertEqual(len(set(pics.values())), len(THEMES))
+
+    def test_title_bar_height_follows_theme(self):
+        for tid in ("tiger", "bigsur", "tahoe", "goldengate"):
+            r, _ = self.render(tid)
+            boxes = {n.id: b for n, b in r.boxes}
+            self.assertAlmostEqual(boxes["V1"][1], PAD + get_theme(tid).title_h, delta=1, msg=tid)
+
+    def test_theme_accepts_instance_and_rejects_unknown_id(self):
+        _, img = self.render(get_theme("lion"))
+        self.assertIsNotNone(img)
+        with self.assertRaises(ValueError):
+            self.render("windows95")
+
+    def test_accent_changes_default_button_color(self):
+        def button_pixel(accent, theme="bigsur"):
+            r, img = self.render(theme, accent=accent)
+            x0, y0, x1, y1 = dict((n.id, b) for n, b in r.boxes)["B1"]
+            return img.getpixel((int(x0 + 8), int((y0 + y1) / 2)))[:3]
+
+        blue, red, green = button_pixel("blue"), button_pixel("red"), button_pixel("green")
+        self.assertGreater(blue[2], blue[0] + 80)
+        self.assertGreater(red[0], red[2] + 80)
+        self.assertGreater(green[1], green[0] + 20)
+        self.assertEqual(len({blue, red, green}), 3)
+        self.assertEqual(sorted(ACCENTS)[0], "blue")
+
+    def test_dark_mode_is_darker_in_every_theme(self):
+        for t in THEMES:
+            with self.subTest(theme=t.id):
+                self.assertGreater(brightness(self.render(t.id)[1]), brightness(self.render(t.id, True)[1]) + 30)
+
+    def test_tiger_pinstripe_alternates_in_window_background(self):
+        r, img = self.render("tiger")
+        x = int(PAD + 400)                      # kolumna w pustym fragmencie okna
+        y0 = int(PAD + get_theme("tiger").title_h + 330)
+        col = {img.getpixel((x, y))[:3] for y in range(y0, y0 + 12)}
+        self.assertGreater(len(col), 1)
+        _, flat = self.render("yosemite")
+        col = {flat.getpixel((x, y))[:3] for y in range(y0, y0 + 12)}
+        self.assertEqual(len(col), 1)
+
+    def test_traffic_lights_style_differs_between_flat_and_gel(self):
+        def lights(theme):
+            _, img = self.render(theme)
+            th = get_theme(theme)
+            cx, cy = int(PAD + th.traffic_x), int(PAD + th.title_h / 2)
+            return [img.getpixel((cx + dx, cy + dy))[:3] for dx in range(-1, 2) for dy in range(-1, 2)]
+
+        flat = lights("yosemite")
+        self.assertEqual(len(set(flat)), 1)           # plaska kulka: jeden kolor
+        self.assertGreater(len(set(lights("tiger"))), 2)  # zelowa: gradient i polysk
+
+    def test_window_corner_radius_follows_theme(self):
+        def corner_is_background(theme):
+            _, img = self.render(theme)
+            px = img.getpixel((PAD + 3, PAD + 3))[:3]
+            pal = Pal(False, theme)
+            dist = lambda a, b: sum(abs(x - y) for x, y in zip(a, b))
+            return dist(px, pal.canvas) < dist(px, pal.title_top)
+
+        self.assertTrue(corner_is_background("tahoe"))        # duzy promien: naroznik odciety
+        self.assertFalse(corner_is_background("tiger"))       # maly promien: naroznik w oknie
 
 
 if __name__ == "__main__":

@@ -136,6 +136,17 @@ class Storyboard:
                 if im.get("name"):
                     self.res[im.get("name")] = im.attrib
         scenes_el = root.find("scenes")
+        objects_el = root.find("objects")
+        # .xib nie ma <scenes>: wszystkie obiekty najwyzszego poziomu tworza jedna "scene"
+        self.kind = "xib" if (scenes_el is None and objects_el is not None) else "storyboard"
+        if self.kind == "xib":
+            sn = Node(objects_el, None, None, self.is_mac)
+            sn.id = "__xib__"
+            sn.scene = sn
+            sn.custom_title = "XIB: " + os.path.basename(path)
+            self.scenes.append(sn)
+            self.nodes[sn.id] = sn
+            self._walk(objects_el, sn, sn)
         for sc in (scenes_el if scenes_el is not None else []):
             if sc.tag != "scene":
                 continue

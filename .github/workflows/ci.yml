@@ -26,4 +26,8 @@ jobs:
       - name: Smoke test CLI
         run: |
           storyboard-viewer --dump examples/MacApp/MacApp/Base.lproj/Main.storyboard
-          storyboard-viewer --png /tmp/out.png --scene 1 examples/MacApp/MacApp/Base.lproj/Main.storyboard
+          storyboard-viewer --list-themes
+          for t in tiger leopard lion yosemite bigsur tahoe goldengate; do
+            storyboard-viewer --png /tmp/$t.png --scene 1 --theme $t --appearance dark examples/MacApp/MacApp/Base.lproj/Main.storyboard
+          done
+          storyboard-viewer --png /tmp/xib.png examples/MacApp/MacApp/Base.lproj/PreferencesWindow.xib

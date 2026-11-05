@@ -1,5 +1,6 @@
 """Kolory, paleta macOS (jasna/ciemna) i odczyt fontow z XML-a."""
 from .constants import META
+from .themes import ACCENTS, get_theme
 
 
 def hexrgb(h, a=255):
@@ -7,11 +8,18 @@ def hexrgb(h, a=255):
     return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), a
 
 
-class Pal:
-    """Paleta kolorow (jasna / ciemna) zblizona do macOS Big Sur+."""
+def mix(c1, c2, t):
+    """Mieszanie kolorow RGBA: t=0 -> c1, t=1 -> c2 (alfa z c1)."""
+    return tuple(int(c1[i] + (c2[i] - c1[i]) * t) for i in range(3)) + ((c1[3] if len(c1) > 3 else 255),)
 
-    def __init__(self, dark):
-        d = self.dark = dark
+
+class Pal:
+    """Paleta kolorow dla motywu, trybu (jasny/ciemny) i akcentu. Domyslnie Big Sur+."""
+
+    def __init__(self, dark=False, theme=None, accent="blue"):
+        th = get_theme(theme)
+        self.theme = th
+        d = self.dark = bool(dark)
         pick = lambda dk, lt: hexrgb(dk if d else lt)
         self.canvas = pick("#1d1d1f", "#e6e6ea")
         self.win = pick("#323232", "#ececec")
@@ -24,8 +32,6 @@ class Pal:
         self.ctrl_border = pick("#3d3d3f", "#cfcfcf")
         self.field = pick("#1e1e1e", "#ffffff")
         self.field_border = pick("#4f4f51", "#c2c2c2")
-        self.accent = pick("#0a84ff", "#0a7aff")
-        self.accent_top = pick("#3d9bff", "#4da3ff")
         self.alt = pick("#2a2a2c", "#f4f5f5")
         self.header = pick("#3b3b3d", "#f3f3f3")
         self.sep = pick("#484849", "#d9d9d9")
@@ -33,6 +39,14 @@ class Pal:
         self.box_fill = (255, 255, 255, 14) if d else (0, 0, 0, 9)
         self.box_line = pick("#4c4c4e", "#d2d2d2")
         self.side = pick("#2b2b2d", "#f1f1f1")
+        self.pin = (255, 255, 255, 0)
+        for key, val in (th.dark if d else th.light).items():
+            setattr(self, key, val if isinstance(val, tuple) else hexrgb(val))
+        idx = 1 if d else 0
+        base = th.blue[idx] if accent == "blue" or accent not in ACCENTS else ACCENTS[accent][idx]
+        self.accent_name = accent if accent in ACCENTS else "blue"
+        self.accent = hexrgb(base)
+        self.accent_top = mix(self.accent, (255, 255, 255, 255), 0.30)
 
     def hex(self, c):
         return "#%02x%02x%02x" % c[:3]

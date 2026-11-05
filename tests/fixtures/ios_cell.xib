@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.XIB" version="3.0">
+<objects>
+<placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner" customClass="ProfileView">
+<connections><outlet property="nameLabel" destination="L7" id="o1"/><outlet property="view" destination="V7" id="o2"/></connections>
+</placeholder>
+<placeholder placeholderIdentifier="IBFirstResponder" id="-2" customClass="UIResponder"/>
+<view contentMode="scaleToFill" id="V7">
+<rect key="frame" x="0.0" y="0.0" width="320" height="80"/>
+<subviews>
+<label opaque="NO" text="Imię i nazwisko" id="L7"><rect key="frame" x="16" y="12" width="288" height="21"/></label>
+<button id="B7"><rect key="frame" x="16" y="44" width="120" height="30"/><state key="normal" title="Edytuj"/>
+<connections><action selector="editTapped:" destination="-1" eventType="touchUpInside" id="a7"/></connections></button>
+</subviews>
+<color key="backgroundColor" white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+</view>
+</objects>
+</document>

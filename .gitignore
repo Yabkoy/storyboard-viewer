@@ -11,6 +11,6 @@ htmlcov/
 .idea/
 .vscode/
 *.png
-!docs/*.png
+!docs/**/*.png
 !examples/**/*.png
 !tests/**/*.png

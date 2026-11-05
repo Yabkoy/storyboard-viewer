@@ -3,82 +3,33 @@ import base64
 import math
 
 try:
-    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+    from PIL import Image, ImageDraw, ImageFilter
     HAVE_PIL = True
 except ImportError:  # pragma: no cover
-    Image = ImageDraw = ImageFilter = ImageFont = None
+    Image = ImageDraw = ImageFilter = None
     HAVE_PIL = False
 
 from .constants import CONTAINERS, NOOP, SKIP_SUBTREE, VIEWISH
-from .fonts import font_files
-from .style import Pal, font_of, hexrgb, rgba_of
+from .style import font_of, rgba_of
+if HAVE_PIL:
+    from .painter import BLACK, WHITE, Painter, iv
+else:  # pragma: no cover
+    Painter = object
 
 
-def iv(b):
-    return tuple(int(round(v)) for v in b)
-
-
-class Renderer:
+class Renderer(Painter):
     TITLE = 28
     GAP = 44
     PAD = 30
 
-    def __init__(self, sb, images, zoom=1.0, dark=False, chrome=None, ss=None):
-        self.sb, self.images, self.zoom = sb, images, zoom
-        self.pal = Pal(dark)
+    def __init__(self, sb, images, zoom=1.0, dark=False, chrome=None, ss=None, theme=None, accent="blue"):
+        self.sb, self.images = sb, images
+        self.init_paint(zoom, dark, theme, accent, ss)
         self.chrome = sb.is_mac if chrome is None else chrome
-        self.ss = ss or (3 if zoom <= 1.0 else 2 if zoom <= 2.0 else 1)
-        self.k = zoom * self.ss
-        self._fonts = {}
+        self.TITLE = self.th.title_h
         self.boxes = []
-        self.im = self.d = None
 
     # ---- narzedzia
-    @property
-    def hair(self):
-        return max(1, int(round(self.k * 0.8)))
-
-    def font(self, pt, bold=False):
-        px = max(5, int(round(pt * self.k)))
-        key = (px, bold)
-        if key not in self._fonts:
-            path = font_files()["b" if bold else "r"]
-            try:
-                self._fonts[key] = ImageFont.truetype(path, px) if path else ImageFont.load_default(px)
-            except Exception:
-                self._fonts[key] = ImageFont.load_default()
-        return self._fonts[key]
-
-    def rr(self, b, r, fill=None, outline=None, width=None):
-        x0, y0, x1, y1 = iv(b)
-        if x1 <= x0 or y1 <= y0:
-            return
-        r = max(0, min(int(r), (x1 - x0) // 2, (y1 - y0) // 2))
-        self.d.rounded_rectangle((x0, y0, x1, y1), r, fill=fill, outline=outline,
-                                 width=width or self.hair)
-
-    def grad(self, b, r, top, bot):
-        x0, y0, x1, y1 = iv(b)
-        w, h = x1 - x0, y1 - y0
-        if w <= 1 or h <= 1:
-            return
-        g = Image.new("RGB", (w, h))
-        gd = ImageDraw.Draw(g)
-        for y in range(h):
-            t = y / max(1, h - 1)
-            gd.line([(0, y), (w, y)], fill=tuple(int(top[i] + (bot[i] - top[i]) * t) for i in range(3)))
-        m = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(m).rounded_rectangle((0, 0, w - 1, h - 1), max(0, min(int(r), w // 2, h // 2)), fill=255)
-        self.im.paste(g, (x0, y0), m)
-
-    def line(self, pts, fill, w=1.0):
-        self.d.line(pts, fill=fill, width=max(1, int(round(w * self.k))), joint="curve")
-
-    def chev(self, cx, cy, s, up, color, w=1.5):
-        h = s / 2
-        pts = [(cx - s, cy + h), (cx, cy - h), (cx + s, cy + h)] if up else \
-              [(cx - s, cy - h), (cx, cy + h), (cx + s, cy - h)]
-        self.line(pts, color, w)
 
     def col(self, n, key, default=None):
         for src in (n.el, n.cell()):
@@ -87,27 +38,6 @@ class Renderer:
                 if c:
                     return c
         return default
-
-    def wrap(self, s, f, wmax):
-        out = []
-        for para in s.split("\n"):
-            line = ""
-            for w in para.split(" "):
-                t = (line + " " + w) if line else w
-                if self.d.textlength(t, font=f) <= wmax or not line:
-                    line = t
-                else:
-                    out.append(line)
-                    line = w
-            out.append(line)
-        return out
-
-    def ellipsize(self, s, f, wmax):
-        if self.d.textlength(s, font=f) <= wmax:
-            return s
-        while len(s) > 1 and self.d.textlength(s + "\u2026", font=f) > wmax:
-            s = s[:-1]
-        return s.rstrip() + "\u2026"
 
     def text_in(self, n, b, s, pad=0.0, color=None, align=None, bold=None, pt=None, single=False):
         if not s:
@@ -134,50 +64,7 @@ class Renderer:
             else:
                 self.d.text((x0, y), ln, font=f, fill=color, anchor="lm")
 
-    def text_at(self, xy, s, pt, color, bold=False, anchor="lm"):
-        self.d.text(xy, s, font=self.font(pt, bold), fill=color, anchor=anchor)
-
-    def shadow_rr(self, b, r, a=34, dy=0.7):
-        k = self.k
-        self.rr((b[0], b[1] + dy * k, b[2], b[3] + dy * k), r, fill=(0, 0, 0, a))
-
     # ---- obrazki / glify
-    def picture_glyph(self, b, color):
-        x0, y0, x1, y1 = b
-        s = min(x1 - x0, y1 - y0) * 0.30
-        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        self.rr((cx - s, cy - s * 0.8, cx + s, cy + s * 0.8), s * 0.2, outline=color,
-                width=max(1, int(self.k * 1.2)))
-        self.d.ellipse((cx + s * 0.25 - s * 0.17, cy - s * 0.4 - s * 0.17,
-                        cx + s * 0.25 + s * 0.17, cy - s * 0.4 + s * 0.17), fill=color)
-        self.d.polygon([(cx - s * 0.8, cy + s * 0.6), (cx - s * 0.25, cy - s * 0.05), (cx + s * 0.1, cy + s * 0.35),
-                        (cx + s * 0.4, cy + s * 0.05), (cx + s * 0.8, cy + s * 0.6)], fill=color)
-
-    def glyph(self, name, cx, cy, size, color):
-        nm = (name or "").lower()
-        s, w = size / 2, 1.5
-        k = self.k
-        if "add" in nm or "plus" in nm:
-            self.line([(cx - s * .7, cy), (cx + s * .7, cy)], color, w)
-            self.line([(cx, cy - s * .7), (cx, cy + s * .7)], color, w)
-        elif "remove" in nm or "minus" in nm:
-            self.line([(cx - s * .7, cy), (cx + s * .7, cy)], color, w)
-        elif "left" in nm or "back" in nm:
-            self.line([(cx + s * .35, cy - s * .7), (cx - s * .35, cy), (cx + s * .35, cy + s * .7)], color, w)
-        elif "right" in nm or "forward" in nm:
-            self.line([(cx - s * .35, cy - s * .7), (cx + s * .35, cy), (cx - s * .35, cy + s * .7)], color, w)
-        elif "refresh" in nm or "reload" in nm:
-            self.d.arc((cx - s * .7, cy - s * .7, cx + s * .7, cy + s * .7), 40, 320, fill=color,
-                       width=max(1, int(1.5 * k)))
-        elif "action" in nm or "gear" in nm or "setting" in nm:
-            self.d.ellipse((cx - s * .6, cy - s * .6, cx + s * .6, cy + s * .6), outline=color,
-                           width=max(1, int(2.2 * k)))
-            self.d.ellipse((cx - s * .2, cy - s * .2, cx + s * .2, cy + s * .2), fill=color)
-        elif "stop" in nm or "cancel" in nm or "close" in nm:
-            self.line([(cx - s * .5, cy - s * .5), (cx + s * .5, cy + s * .5)], color, w)
-            self.line([(cx - s * .5, cy + s * .5), (cx + s * .5, cy - s * .5)], color, w)
-        else:
-            self.picture_glyph((cx - size, cy - size, cx + size, cy + size), color)
 
     def paste_image(self, name, b, mode):
         res = self.images.load(name)
@@ -265,14 +152,16 @@ class Renderer:
         return base
 
     def draw_root(self, base, r, chrome, X, Y, w, H):
-        pal, k, ss = self.pal, self.k, self.ss
+        pal, k, ss, th = self.pal, self.k, self.ss, self.th
         Wl, Hl = max(2, int(w * k)), max(2, int(H * k))
         bg = pal.win if (self.sb.is_mac or chrome) else pal.field
         layer = Image.new("RGB", (Wl, Hl), bg[:3])
         self.im, self.d = layer, ImageDraw.Draw(layer, "RGBA")
-        th = self.TITLE if chrome else 0
+        tp = th.title_h if chrome else 0
+        if th.pinstripe and (self.sb.is_mac or chrome):
+            self.pinstripe(tp * k, Wl, Hl)
         if chrome:
-            self.titlebar(r, Wl, th * k)
+            self.titlebar(r, Wl, tp * k)
         ox, oy = r.abs
         local = []
 
@@ -281,7 +170,7 @@ class Renderer:
                 return
             if n.frame and n.tag != "window":
                 x0 = (n.abs[0] - ox) * k
-                y0 = (n.abs[1] - oy + th) * k
+                y0 = (n.abs[1] - oy + tp) * k
                 b = (x0, y0, x0 + n.frame[2] * k, y0 + n.frame[3] * k)
                 self.draw_node(n, b)
                 local.append((n, b))
@@ -292,14 +181,14 @@ class Renderer:
 
         rec(r)
         px, py = int(X * k), int(Y * k)
-        radius = int(10 * k) if chrome else int(2 * k)
-        # cien
-        m = int(26 * k)
+        glass = th.family == "glass"
+        radius = int(th.win_radius * k) if chrome else int(2 * k)
+        m = int(34 * k)
         sh = Image.new("L", (Wl + 2 * m, Hl + 2 * m), 0)
-        off = int((10 if chrome else 2) * k)
+        off = int((14 if glass else 10 if chrome else 2) * k)
         ImageDraw.Draw(sh).rounded_rectangle((m, m + off, m + Wl, m + off + Hl), radius,
                                              fill=(150 if pal.dark else 95) if chrome else 55)
-        sh = sh.filter(ImageFilter.GaussianBlur((13 if chrome else 4) * k))
+        sh = sh.filter(ImageFilter.GaussianBlur((16 if glass else 13 if chrome else 4) * k))
         base.paste((0, 0, 0), (px - m, py - m), sh)
         mask = Image.new("L", (Wl, Hl), 0)
         ImageDraw.Draw(mask).rounded_rectangle((0, 0, Wl - 1, Hl - 1), radius, fill=255)
@@ -311,17 +200,14 @@ class Renderer:
             self.boxes.append((n, ((px + b[0]) / ss, (py + b[1]) / ss, (px + b[2]) / ss, (py + b[3]) / ss)))
 
     def titlebar(self, r, Wl, thp):
-        pal, k = self.pal, self.k
+        pal, k, th = self.pal, self.k, self.th
         self.grad((0, 0, Wl, thp), 0, pal.title_top, pal.title_bot)
+        if th.family in ("aqua", "lion") and not pal.dark:
+            self.d.line([(0, k), (Wl, k)], fill=(255, 255, 255, 170), width=max(1, int(k * 0.8)))
         self.d.line([(0, thp - 1), (Wl, thp - 1)], fill=pal.line, width=max(1, int(k * 0.6)))
-        cy = thp / 2
-        for i, (c, o) in enumerate([("#ff5f57", "#e0443e"), ("#febc2e", "#dea123"), ("#28c840", "#1aab29")]):
-            cx = (20 + i * 20) * k
-            rad = 6 * k
-            self.d.ellipse((cx - rad, cy - rad, cx + rad, cy + rad), fill=hexrgb(c), outline=hexrgb(o),
-                           width=max(1, int(k * 0.6)))
+        self.traffic_lights(thp)
         title = r.el.get("title") if r.tag == "window" else (r.parent.el.get("title") if r.parent is not None else None)
-        self.text_at((Wl / 2, cy), title or "Window", 13, pal.text, bold=True, anchor="mm")
+        self.text_at((Wl / 2, thp / 2), title or "Window", 13, pal.text, bold=th.title_bold, anchor="mm")
 
     def draw_node(self, n, b):
         if n.tag in NOOP:
@@ -347,13 +233,18 @@ class Renderer:
             self.text_at(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2), n.tag, 9, pal.text2, anchor="mm")
 
     def d_textField(self, n, b):
-        pal, k = self.pal, self.k
+        pal, k, th = self.pal, self.k, self.th
         bs = n.attr("borderStyle")
         s = n.text()
         if bs in ("bezel", "roundedRect", "line"):
-            self.rr(b, (6 if bs == "roundedRect" else 4) * k, fill=pal.field, outline=pal.field_border)
-            self.d.line([(b[0] + 4 * k, b[1] + self.hair), (b[2] - 4 * k, b[1] + self.hair)],
-                        fill=(0, 0, 0, 40 if pal.dark else 16), width=self.hair)
+            rad = (max(6, th.field_radius) if bs == "roundedRect" else th.field_radius) * k
+            self.rr(b, rad, fill=pal.field, outline=pal.field_border)
+            if th.family in ("aqua", "lion"):
+                self.d.line([(b[0] + k, b[1] + 1.5 * k), (b[2] - k, b[1] + 1.5 * k)],
+                            fill=(0, 0, 0, 120 if pal.dark else 60), width=max(1, int(1.6 * k)))
+            else:
+                self.d.line([(b[0] + 4 * k, b[1] + self.hair), (b[2] - 4 * k, b[1] + self.hair)],
+                            fill=(0, 0, 0, 40 if pal.dark else 16), width=self.hair)
             if s:
                 self.text_in(n, b, s, pad=5, single=True)
             elif n.placeholder():
@@ -377,7 +268,7 @@ class Renderer:
         self.text_in(n, (b[0] + 12 * k, b[1], b[2], b[3]), s, pad=6, color=pal.text2, single=True)
 
     def d_button(self, n, b):
-        pal, k = self.pal, self.k
+        pal, k, th = self.pal, self.k, self.th
         cell = n.cell()
         typ = cell.get("type") if cell is not None else None
         bez = cell.get("bezelStyle") if cell is not None else None
@@ -385,40 +276,24 @@ class Renderer:
         w, h = b[2] - b[0], b[3] - b[1]
         cy = (b[1] + b[3]) / 2
         imgname = n.image_name()
-        size, isb = font_of(n)
         if typ in ("check", "radio"):
-            s = 14 * k
+            s = th.check_size * k
             x = b[0] + 1 * k
-            cb = (x, cy - s / 2, x + s, cy + s / 2)
-            on = cell.get("state") == "on"
-            mixed = cell.get("state") == "mixed"
-            if typ == "radio":
-                self.d.ellipse(iv(cb), fill=pal.accent if on else pal.field,
-                               outline=pal.accent if on else pal.field_border, width=self.hair)
-                if on:
-                    r = s * 0.2
-                    self.d.ellipse((x + s / 2 - r, cy - r, x + s / 2 + r, cy + r), fill=(255, 255, 255, 255))
-            else:
-                self.rr(cb, 3.5 * k, fill=pal.accent if (on or mixed) else pal.field,
-                        outline=pal.accent if (on or mixed) else pal.field_border)
-                if on:
-                    self.line([(x + .26 * s, cy + .02 * s), (x + .43 * s, cy + .22 * s), (x + .76 * s, cy - .22 * s)],
-                              (255, 255, 255, 255), 1.9)
-                elif mixed:
-                    self.line([(x + .25 * s, cy), (x + .75 * s, cy)], (255, 255, 255, 255), 1.9)
+            state = cell.get("state")
+            self.check_box((x, cy - s / 2, x + s, cy + s / 2), state == "on", state == "mixed", typ == "radio")
             self.text_in(n, (x + s + 5 * k, b[1], b[2], b[3]), title, single=True)
             return
         if bez in ("disclosure", "roundedDisclosure"):
             cx = b[0] + min(w, 24 * k) / 2
-            on = cell.get("state") == "on"
-            self.chev(cx, cy, 3.5 * k, up=False, color=pal.text2, w=1.6) if on else \
+            if cell.get("state") == "on":
+                self.chev(cx, cy, 3.5 * k, up=False, color=pal.text2, w=1.6)
+            else:
                 self.line([(cx - 1.5 * k, cy - 3.5 * k), (cx + 2 * k, cy), (cx - 1.5 * k, cy + 3.5 * k)], pal.text2, 1.6)
             return
         if bez == "helpButton":
             r = min(w, h, 21 * k) / 2
             cx = b[0] + w / 2
-            self.shadow_rr((cx - r, cy - r, cx + r, cy + r), r)
-            self.d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=pal.ctrl, outline=pal.ctrl_border, width=self.hair)
+            self.face((cx - r, cy - r, cx + r, cy + r), r)
             self.text_at((cx, cy), "?", 12, pal.text, anchor="mm")
             return
         if cell is None:  # iOS: tekstowy przycisk systemowy
@@ -431,7 +306,7 @@ class Renderer:
                     self.glyph(imgname, b[0] + w / 2, cy, min(w, h) * .5, col)
             self.text_in(n, b, title, color=col, align="center", single=True)
             return
-        bordered = cell.get("borderStyle") not in ("none",) and cell.get("isBordered") != "NO" and bez is not None
+        bordered = cell.get("borderStyle") != "none" and cell.get("isBordered") != "NO" and bez is not None
         if cell.get("borderStyle") == "border" or cell.get("isBordered") == "YES":
             bordered = True
         ke = cell.find("string[@key='keyEquivalent']")
@@ -441,18 +316,18 @@ class Renderer:
                 default = base64.b64decode(ke.text.strip() + "==") == b"\r"
             except Exception:
                 default = False
-        if not bordered or bez in ("inline",) and False:
+        if not bordered:
             vb = b
         else:
             if bez in ("rounded", "roundRect", "texturedRounded", None):
-                vh = min(h, 22 * k) if h >= 24 * k else max(14 * k, h - 1 * k)
+                vh = min(h, th.ctrl_h * k) if h >= (th.ctrl_h + 2) * k else max(14 * k, h - 1 * k)
                 hi = 6 * k if (h >= 26 * k and w > 36 * k) else 0
                 vb = (b[0] + hi, cy - vh / 2, b[2] - hi, cy + vh / 2)
-                rad = 5.5 * k if bez != "roundRect" else vh / 2
-            elif bez in ("circular",):
-                d = min(w, h)
-                vb = (b[0] + (w - d) / 2, cy - d / 2, b[0] + (w + d) / 2, cy + d / 2)
-                rad = d / 2
+                rad = vh / 2 if bez == "roundRect" else self.brad(vh)
+            elif bez == "circular":
+                dd = min(w, h)
+                vb = (b[0] + (w - dd) / 2, cy - dd / 2, b[0] + (w + dd) / 2, cy + dd / 2)
+                rad = dd / 2
             elif bez in ("inline", "recessed"):
                 vh = min(h, 16 * k)
                 vb = (b[0], cy - vh / 2, b[2], cy + vh / 2)
@@ -460,15 +335,13 @@ class Renderer:
             else:  # kwadratowe
                 vb = b
                 rad = 3.5 * k
-            self.shadow_rr(vb, rad, a=26 if pal.dark else 34)
-            if default:
-                self.grad(vb, rad, pal.accent_top, pal.accent)
-            else:
-                self.rr(vb, rad, fill=pal.ctrl, outline=pal.ctrl_border)
-        tcol = (255, 255, 255, 255) if default else (self.col(n, "textColor") or pal.text)
-        if not bordered and not default:
+            self.face(vb, rad, accent=default)
+        if default and th.default_text_white:
+            tcol = WHITE
+        else:
             tcol = self.col(n, "textColor") or pal.text
         icon = None
+        ih = 0
         if imgname:
             ih = (vb[3] - vb[1]) * 0.62
             if title:
@@ -484,11 +357,11 @@ class Renderer:
             self.text_in(n, tb, title, color=tcol, align="center", single=True, pad=4)
 
     def d_popUpButton(self, n, b):
-        pal, k = self.pal, self.k
+        pal, k, th = self.pal, self.k, self.th
         cell = n.cell()
         w, h = b[2] - b[0], b[3] - b[1]
         cy = (b[1] + b[3]) / 2
-        vh = min(h, 22 * k) if h >= 24 * k else max(14 * k, h - 1 * k)
+        vh = min(h, th.ctrl_h * k) if h >= (th.ctrl_h + 2) * k else max(14 * k, h - 1 * k)
         hi = 3 * k if w > 40 * k else 0
         vb = (b[0] + hi, cy - vh / 2, b[2] - hi, cy + vh / 2)
         title = cell.get("title") if cell is not None else None
@@ -497,31 +370,32 @@ class Renderer:
             sel = next((i for i in items if i.get("state") == "on"), items[0] if items else None)
             title = sel.get("title") if sel is not None else ""
         pulls = cell is not None and cell.get("pullsDown") == "YES"
-        self.shadow_rr(vb, 5.5 * k)
-        self.rr(vb, 5.5 * k, fill=pal.ctrl, outline=pal.ctrl_border)
+        rad = self.brad(vh)
+        self.face(vb, rad)
         if pulls:
             self.chev(vb[2] - 11 * k, cy, 3 * k, False, pal.text, 1.5)
         else:
-            blk = (vb[2] - 17 * k, vb[1] + 1.5 * k, vb[2] - 1.5 * k, vb[3] - 1.5 * k)
-            self.grad(blk, 4 * k, pal.accent_top, pal.accent)
+            bw = (21 if th.family == "glass" else 17) * k
+            blk = (vb[2] - bw - 1.5 * k, vb[1] + 1.5 * k, vb[2] - 1.5 * k, vb[3] - 1.5 * k)
+            self.face(blk, max(0, min(rad - 1.5 * k, (blk[3] - blk[1]) / 2)), accent=True, shadow=False)
             cx = (blk[0] + blk[2]) / 2
-            self.chev(cx, cy - 3 * k, 2.6 * k, True, (255, 255, 255, 255), 1.4)
-            self.chev(cx, cy + 3 * k, 2.6 * k, False, (255, 255, 255, 255), 1.4)
-        self.text_in(n, (vb[0], vb[1], vb[2] - (14 if pulls else 20) * k, vb[3]), title, pad=8, single=True)
+            self.chev(cx, cy - 3 * k, 2.6 * k, True, WHITE, 1.4)
+            self.chev(cx, cy + 3 * k, 2.6 * k, False, WHITE, 1.4)
+        self.text_in(n, (vb[0], vb[1], vb[2] - (14 if pulls else 24) * k, vb[3]), title, pad=8, single=True)
 
     d_comboBox = d_popUpButton
 
     def d_segmentedControl(self, n, b):
-        pal, k = self.pal, self.k
+        pal, k, th = self.pal, self.k, self.th
         segs = list(n.el.iter("segment"))
         if not segs:
             return
         h = b[3] - b[1]
         cy = (b[1] + b[3]) / 2
-        vh = min(h, 24 * k)
+        vh = min(h, (th.ctrl_h + 2) * k)
         vb = (b[0], cy - vh / 2, b[2], cy + vh / 2)
-        self.shadow_rr(vb, 6 * k)
-        self.rr(vb, 6 * k, fill=pal.ctrl, outline=pal.ctrl_border)
+        rad = self.brad(vh)
+        self.face(vb, rad)
         total = vb[2] - vb[0]
         ws = []
         for s in segs:
@@ -542,37 +416,37 @@ class Renderer:
             sx0, sx1 = x, x + ws[i]
             on = s.get("selected") == "YES" or (sel_idx is not None and str(i) == str(sel_idx))
             if on:
-                self.grad((sx0 + 1.5 * k, vb[1] + 1.5 * k, sx1 - 1.5 * k, vb[3] - 1.5 * k), 4.5 * k,
-                          pal.accent_top, pal.accent)
+                self.face((sx0 + 1.5 * k, vb[1] + 1.5 * k, sx1 - 1.5 * k, vb[3] - 1.5 * k),
+                          max(0, rad - 1.5 * k), accent=True, shadow=False)
             elif i > 0 and not (segs[i - 1].get("selected") == "YES"):
                 self.d.line([(sx0, vb[1] + 4 * k), (sx0, vb[3] - 4 * k)], fill=pal.sep, width=self.hair)
             lab = s.get("label") or s.get("title") or ""
-            self.text_in(n, (sx0, vb[1], sx1, vb[3]), lab, color=(255, 255, 255, 255) if on else pal.text,
+            self.text_in(n, (sx0, vb[1], sx1, vb[3]), lab, color=WHITE if on else pal.text,
                          align="center", single=True, pad=3)
             x = sx1
 
     def d_tabView(self, n, b):
-        pal, k = self.pal, self.k
+        pal, k, th = self.pal, self.k, self.th
         items = [i.get("label") or "" for i in n.el.iter("tabViewItem")]
         top = b[1] + 14 * k
-        self.rr((b[0], top, b[2], b[3]), 6 * k, fill=pal.box_fill, outline=pal.box_line)
+        self.rr((b[0], top, b[2], b[3]), th.box_radius * k, fill=pal.box_fill, outline=pal.box_line)
         if items:
             tw = 74 * k
             total = tw * len(items)
             x0 = (b[0] + b[2]) / 2 - total / 2
-            vb = (x0, b[1], x0 + total, b[1] + 22 * k)
-            self.shadow_rr(vb, 6 * k)
-            self.rr(vb, 6 * k, fill=pal.ctrl, outline=pal.ctrl_border)
+            vb = (x0, b[1], x0 + total, b[1] + (th.ctrl_h) * k)
+            rad = self.brad(vb[3] - vb[1])
+            self.face(vb, rad)
             for i, lab in enumerate(items):
                 on = i == 0
                 if on:
-                    self.grad((vb[0] + 1.5 * k + i * tw, vb[1] + 1.5 * k, vb[0] + (i + 1) * tw - 1.5 * k, vb[3] - 1.5 * k),
-                              4.5 * k, pal.accent_top, pal.accent)
+                    self.face((vb[0] + 1.5 * k + i * tw, vb[1] + 1.5 * k, vb[0] + (i + 1) * tw - 1.5 * k, vb[3] - 1.5 * k),
+                              max(0, rad - 1.5 * k), accent=True, shadow=False)
                 self.text_at((vb[0] + (i + .5) * tw, (vb[1] + vb[3]) / 2), lab, 12,
-                             (255, 255, 255, 255) if on else pal.text, anchor="mm")
+                             WHITE if on else pal.text, anchor="mm")
 
     def d_slider(self, n, b):
-        pal, k = self.pal, self.k
+        pal, k, th = self.pal, self.k, self.th
         try:
             mn = float(n.attr("minValue") or 0)
             mx = float(n.attr("maxValue") or 100)
@@ -582,29 +456,52 @@ class Renderer:
         fr = 0 if mx == mn else max(0, min(1, (v - mn) / (mx - mn)))
         w, h = b[2] - b[0], b[3] - b[1]
         vertical = h > w * 1.5
+        kind = "fill" if vertical and th.slider == "glass" else th.slider
         kr = 8 * k
-        th = 4 * k
+        th_ = {"groove": 5, "fill": 4, "glass": 6}[kind] * k
         if vertical:
             cx = (b[0] + b[2]) / 2
             y0, y1 = b[1] + kr, b[3] - kr
             ky = y1 - (y1 - y0) * fr
-            self.rr((cx - th / 2, y0, cx + th / 2, y1), th / 2, fill=pal.track)
-            self.rr((cx - th / 2, ky, cx + th / 2, y1), th / 2, fill=pal.accent)
+            self.rr((cx - th_ / 2, y0, cx + th_ / 2, y1), th_ / 2, fill=pal.track)
+            self.rr((cx - th_ / 2, ky, cx + th_ / 2, y1), th_ / 2, fill=pal.accent)
             kx, kyy = cx, ky
         else:
             cy = (b[1] + b[3]) / 2
-            x0, x1 = b[0] + kr, b[2] - kr
+            pad = 12 * k if kind == "glass" else kr
+            x0, x1 = b[0] + pad, b[2] - pad
             kx = x0 + (x1 - x0) * fr
-            self.rr((x0, cy - th / 2, x1, cy + th / 2), th / 2, fill=pal.track)
-            self.rr((x0, cy - th / 2, kx, cy + th / 2), th / 2, fill=pal.accent)
             kyy = cy
-        self.d.ellipse((kx - kr + 0.5 * k, kyy - kr + 1.2 * k, kx + kr + 0.5 * k, kyy + kr + 1.2 * k), fill=(0, 0, 0, 38))
-        self.d.ellipse((kx - kr, kyy - kr, kx + kr, kyy + kr),
-                       fill=(255, 255, 255, 255) if not pal.dark else (200, 200, 202, 255),
-                       outline=(0, 0, 0, 55), width=self.hair)
+            tb = (x0, cy - th_ / 2, x1, cy + th_ / 2)
+            if kind == "groove":
+                dk = pal.dark
+                self.grad(tb, th_ / 2, (50, 50, 52) if dk else (168, 168, 170), (92, 92, 94) if dk else (236, 236, 237))
+                self.rr(tb, th_ / 2, outline=(0, 0, 0, 120))
+            else:
+                self.rr(tb, th_ / 2, fill=pal.track)
+                if kind == "glass":
+                    self.grad((x0, tb[1], kx, tb[3]), th_ / 2, pal.accent_top, pal.accent)
+                else:
+                    self.rr((x0, tb[1], kx, tb[3]), th_ / 2, fill=pal.accent)
+        if kind == "glass" and not vertical:
+            kw, kh = 24 * k, 15 * k
+            kb = (kx - kw / 2, kyy - kh / 2, kx + kw / 2, kyy + kh / 2)
+            self.face(kb, kh / 2)
+        elif kind == "groove":
+            kb = (kx - kr, kyy - kr, kx + kr, kyy + kr)
+            self.d.ellipse((kb[0], kb[1] + k, kb[2], kb[3] + k), fill=(0, 0, 0, 55))
+            top, bot = ((150, 150, 152), (96, 96, 98)) if pal.dark else ((252, 252, 252), (196, 196, 198))
+            self.grad(kb, kr, top, bot)
+            self.gloss((kb[0] + k, kb[1] + k, kb[2] - k, kb[3]), kr, 130 if not pal.dark else 40, 20, 0.5)
+            self.d.ellipse(kb, outline=(0, 0, 0, 130), width=self.hair)
+        else:
+            self.d.ellipse((kx - kr + 0.5 * k, kyy - kr + 1.2 * k, kx + kr + 0.5 * k, kyy + kr + 1.2 * k), fill=(0, 0, 0, 38))
+            self.d.ellipse((kx - kr, kyy - kr, kx + kr, kyy + kr),
+                           fill=(255, 255, 255, 255) if not pal.dark else (200, 200, 202, 255),
+                           outline=(0, 0, 0, 55), width=self.hair)
 
     def d_progressIndicator(self, n, b):
-        pal, k = self.pal, self.k
+        pal, k, th = self.pal, self.k, self.th
         w, h = b[2] - b[0], b[3] - b[1]
         cy = (b[1] + b[3]) / 2
         if n.el.get("style") == "spinning" or (w < 40 * k and abs(w - h) < 6 * k):
@@ -621,15 +518,34 @@ class Renderer:
             v = float(n.el.get("doubleValue") or 0)
         except ValueError:
             mx, v = 100, 0
-        bh = 6 * k
+        frac = min(1, v / mx) if mx > 0 and v > 0 else 0
+        kind = th.progress
+        bh = {"aqua": 10, "thin": 6, "glass": 8}[kind] * k
         bb = (b[0], cy - bh / 2, b[2], cy + bh / 2)
-        self.rr(bb, bh / 2, fill=pal.track)
-        if mx > 0 and v > 0:
-            self.grad((bb[0], bb[1], bb[0] + (bb[2] - bb[0]) * min(1, v / mx), bb[3]), bh / 2, pal.accent_top, pal.accent)
+        fb = (bb[0], bb[1], bb[0] + (bb[2] - bb[0]) * frac, bb[3])
+        if kind == "aqua":
+            dk = pal.dark
+            self.grad(bb, bh / 2, (58, 58, 60) if dk else (186, 186, 188), (96, 96, 98) if dk else (238, 238, 240))
+            self.rr(bb, bh / 2, outline=(0, 0, 0, 110))
+            if frac > 0:
+                acc = pal.accent
+                self.grad(fb, bh / 2, self.lighter(acc, 0.5), self.darker(acc, 0.1))
+                self.gloss(fb, bh / 2, 150, 30, 0.55)
+                self.barber(fb, bh / 2, 55)
+                self.rr(fb, bh / 2, outline=self.darker(acc, 0.4))
+        elif kind == "glass":
+            self.rr(bb, bh / 2, fill=pal.track)
+            if frac > 0:
+                self.grad(fb, bh / 2, self.lighter(pal.accent, 0.22), pal.accent)
+                self.gloss(fb, bh / 2, 80, 5, 0.5)
+        else:
+            self.rr(bb, bh / 2, fill=pal.track)
+            if frac > 0:
+                self.grad(fb, bh / 2, pal.accent_top, pal.accent)
 
     def d_switch(self, n, b):
-        pal, k = self.pal, self.k
-        w, h = 38 * k, 22 * k
+        pal, k, th = self.pal, self.k, self.th
+        w, h = (44 * k, 26 * k) if th.family == "glass" else (38 * k, 22 * k)
         cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
         on = n.el.get("on") == "YES"
         bb = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
@@ -637,14 +553,13 @@ class Renderer:
         r = h / 2 - 1.5 * k
         kx = bb[2] - h / 2 if on else bb[0] + h / 2
         self.d.ellipse((kx - r, cy - r + k, kx + r, cy + r + k), fill=(0, 0, 0, 35))
-        self.d.ellipse((kx - r, cy - r, kx + r, cy + r), fill=(255, 255, 255, 255))
+        self.d.ellipse((kx - r, cy - r, kx + r, cy + r), fill=WHITE)
 
     def d_stepper(self, n, b):
         pal, k = self.pal, self.k
         cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
         vb = (cx - 7 * k, cy - 11 * k, cx + 7 * k, cy + 11 * k)
-        self.shadow_rr(vb, 5 * k)
-        self.rr(vb, 5 * k, fill=pal.ctrl, outline=pal.ctrl_border)
+        self.face(vb, min(self.brad(22 * k), 5 * k) if self.th.btn_radius is not None else 7 * k)
         self.d.line([(vb[0] + 2 * k, cy), (vb[2] - 2 * k, cy)], fill=pal.sep, width=self.hair)
         self.chev(cx, cy - 5.5 * k, 2.4 * k, True, pal.text, 1.4)
         self.chev(cx, cy + 5.5 * k, 2.4 * k, False, pal.text, 1.4)
@@ -666,7 +581,7 @@ class Renderer:
         top = b[1] + (16 * k if has_title else 0)
         fill = self.col(n, "fillColor") if bt == "custom" else None
         line = self.col(n, "borderColor") if bt == "custom" else None
-        self.rr((b[0], top, b[2], b[3]), 6 * k, fill=fill or pal.box_fill, outline=line or pal.box_line)
+        self.rr((b[0], top, b[2], b[3]), self.th.box_radius * k, fill=fill or pal.box_fill, outline=line or pal.box_line)
         if has_title:
             self.text_at((b[0] + 3 * k, b[1] + 7 * k), title, 13, pal.text, anchor="lm")
 
@@ -721,7 +636,11 @@ class Renderer:
 
     def d_tableHeaderView(self, n, b):
         pal, k = self.pal, self.k
-        self.d.rectangle(iv(b), fill=pal.header)
+        if self.th.family in ("aqua", "lion"):
+            top, bot = ((92, 92, 94), (68, 68, 70)) if pal.dark else ((246, 246, 246), (212, 212, 212))
+            self.grad(b, 0, top, bot)
+        else:
+            self.d.rectangle(iv(b), fill=pal.header)
         self.d.line([(b[0], b[3] - 1), (b[2], b[3] - 1)], fill=pal.sep, width=self.hair)
         p = n.parent
         while p is not None and p.el.find(".//tableColumn") is None:

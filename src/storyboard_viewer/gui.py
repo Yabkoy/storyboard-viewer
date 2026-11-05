@@ -6,32 +6,35 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
 
+from . import settings as cfg
 from .images import ImageIndex
 from .model import Storyboard
 from .renderer import HAVE_PIL, Renderer
+from .settings import Settings
 from .style import Pal
+from .themes import ACCENTS, THEMES, get_theme
 
 
 UI = dict(bg="#ececec", bar="#e4e4e7", side="#f5f5f7", line="#cfcfd2", sel="#0a64d8", text="#262626")
 
 
 class App:
-    def __init__(self, root, path=None, assets=None):
+    def __init__(self, root, path=None, assets=None, settings=None, settings_path=None):
         self.root = root
+        self.settings_path = settings_path
+        self.settings = settings if isinstance(settings, Settings) else cfg.load(settings_path)
         root.title("Storyboard Viewer")
         root.geometry("1500x900")
         self.sb = None
         self.scene = None
         self.selected = None
-        self.zoom = 1.0
+        self.zoom = self.settings.zoom
         self.images = ImageIndex()
         self.assets = assets
         self.boxes, self.drawn, self.iid2node = {}, [], {}
         self.photo = None
         self._busy = False
-        self.dark = tk.BooleanVar(value=False)
-        self.chrome = tk.BooleanVar(value=True)
-        self.showconn = tk.BooleanVar(value=True)
+        self.showconn = tk.BooleanVar(value=self.settings.show_connections)
         self._style()
         self._build_ui()
         if path:
@@ -88,9 +91,11 @@ class App:
         self.zlabel.pack(side="left")
         ttk.Button(inner, text="+", style="Tool.TButton", command=lambda: self.set_zoom(self.zoom * 1.25)).pack(side="left")
         ttk.Frame(inner, width=14, style="Bar.TFrame").pack(side="left")
-        for txt, var, cmd in (("Ciemny", self.dark, self.render), ("Ramka okna", self.chrome, self.render),
-                              ("Połączenia", self.showconn, self.toggle_conn)):
-            ttk.Checkbutton(inner, text=txt, variable=var, command=cmd, style="Bar.TCheckbutton").pack(side="left", padx=6)
+        ttk.Checkbutton(inner, text="Połączenia", variable=self.showconn, command=self.toggle_conn,
+                        style="Bar.TCheckbutton").pack(side="left", padx=6)
+        ttk.Button(inner, text="Ustawienia…", command=self.open_settings).pack(side="left", padx=(10, 0))
+        self.theme_label = ttk.Label(inner, text="", style="Bar.TLabel")
+        self.theme_label.pack(side="left", padx=10)
         self.status = ttk.Label(inner, text="", style="Bar.TLabel")
         self.status.pack(side="right")
         tk.Frame(self.root, height=1, bg=UI["line"]).pack(fill="x")
@@ -108,7 +113,7 @@ class App:
         pw.add(lf, minsize=200, width=300, stretch="never")
 
         cf = tk.Frame(pw)
-        self.canvas = tk.Canvas(cf, bg=Pal(False).hex(Pal(False).canvas), highlightthickness=0)
+        self.canvas = tk.Canvas(cf, bg=Pal(self.settings.dark, self.settings.theme).hex(Pal(self.settings.dark, self.settings.theme).canvas), highlightthickness=0)
         hs = ttk.Scrollbar(cf, orient="horizontal", command=self.canvas.xview)
         vs = ttk.Scrollbar(cf, orient="vertical", command=self.canvas.yview)
         self.canvas.configure(xscrollcommand=hs.set, yscrollcommand=vs.set)
@@ -122,6 +127,7 @@ class App:
         self.canvas.bind("<Control-Button-4>", lambda e: self.set_zoom(self.zoom * 1.1))
         self.canvas.bind("<Control-Button-5>", lambda e: self.set_zoom(self.zoom / 1.1))
         self.root.bind("<Control-o>", lambda e: self.ask_open())
+        self.root.bind("<Control-comma>", lambda e: self.open_settings())
         self.root.bind("<Control-plus>", lambda e: self.set_zoom(self.zoom * 1.25))
         self.root.bind("<Control-equal>", lambda e: self.set_zoom(self.zoom * 1.25))
         self.root.bind("<Control-minus>", lambda e: self.set_zoom(self.zoom / 1.25))
@@ -176,8 +182,8 @@ class App:
 
     # ---- ladowanie
     def ask_open(self):
-        p = filedialog.askopenfilename(title="Wybierz plik .storyboard",
-                                       filetypes=[("Storyboard", "*.storyboard"), ("Wszystkie", "*.*")])
+        p = filedialog.askopenfilename(title="Wybierz plik .storyboard lub .xib",
+                                       filetypes=[("Interface Builder", "*.storyboard *.xib"), ("Wszystkie", "*.*")])
         if p:
             self.open(p)
 
@@ -207,7 +213,6 @@ class App:
             return
         self.root.title("Storyboard Viewer — %s" % os.path.basename(path))
         self.scene = None
-        self.chrome.set(self.sb.is_mac)
         self.scan_images()
         self.fill_tree()
         if self.sb.scenes:
@@ -233,10 +238,36 @@ class App:
     # ---- rysowanie
     def set_zoom(self, z):
         self.zoom = max(0.25, min(4.0, z))
+        self.settings.zoom = self.zoom
         self.zlabel.config(text="%d%%" % round(self.zoom * 100))
         self.render()
+        self.save_settings()
+
+    # ---- ustawienia wygladu
+    def save_settings(self):
+        try:
+            cfg.save(self.settings, self.settings_path)
+        except OSError:
+            pass  # brak mozliwosci zapisu nie powinien psuc podgladu
+
+    def apply_settings(self, new):
+        """Zastosuj nowe ustawienia (z okna dialogowego): przerysuj scene i zapisz je na dysku."""
+        self.settings = new.validated()
+        self.zoom = self.settings.zoom
+        self.showconn.set(self.settings.show_connections)
+        self.zlabel.config(text="%d%%" % round(self.zoom * 100))
+        self.save_settings()
+        self.render()
+
+    def open_settings(self):
+        SettingsDialog(self)
+
+    def _update_theme_label(self):
+        th = get_theme(self.settings.theme)
+        self.theme_label.config(text="%s · %s" % (th.name, "ciemny" if self.settings.dark else "jasny"))
 
     def toggle_conn(self):
+        self.settings.show_connections = bool(self.showconn.get())
         self.canvas.itemconfigure("conn", state="normal" if self.showconn.get() else "hidden")
 
     def render(self):
@@ -249,14 +280,17 @@ class App:
         self.root.config(cursor="watch")
         self.root.update_idletasks()
         try:
-            r = Renderer(self.sb, self.images, self.zoom, self.dark.get(), self.chrome.get())
+            st = self.settings
+            r = Renderer(self.sb, self.images, self.zoom, st.dark, st.resolved_chrome(self.sb.is_mac),
+                         theme=st.theme, accent=st.accent)
             img = r.render(self.scene)
         except Exception as e:
             self.root.config(cursor="")
             messagebox.showerror("Błąd renderowania", str(e))
             return
         self.root.config(cursor="")
-        pal = Pal(self.dark.get())
+        pal = Pal(self.settings.dark, self.settings.theme, self.settings.accent)
+        self._update_theme_label()
         c.delete("all")
         c.configure(bg=pal.hex(pal.canvas))
         self.boxes, self.drawn = {}, []
@@ -397,3 +431,90 @@ class App:
         n = tr._targets.get(tr.focus())
         if n is not None:
             self.select(n)
+
+
+class SettingsDialog:
+    """Okno ustawien wygladu renderu: motyw (Tiger ... Golden Gate), tryb, akcent, ramka okna."""
+
+    CHROME_CHOICES = (("Automatycznie", None), ("Zawsze", True), ("Nigdy", False))
+
+    def __init__(self, app):
+        self.app = app
+        st = app.settings
+        self.win = tk.Toplevel(app.root)
+        self.win.title("Ustawienia wyglądu")
+        self.win.transient(app.root)
+        self.win.resizable(False, False)
+        self.var_theme = tk.StringVar(value=st.theme)
+        self.var_dark = tk.StringVar(value=st.appearance)
+        self.var_accent = tk.StringVar(value=st.accent)
+        self.var_chrome = tk.StringVar(value=self._chrome_label(st.chrome))
+        self.var_conn = tk.BooleanVar(value=st.show_connections)
+        self.desc = None
+        self._build()
+        self._show_desc()
+
+    @classmethod
+    def _chrome_label(cls, value):
+        return next(lbl for lbl, v in cls.CHROME_CHOICES if v == value)
+
+    def _build(self):
+        w = self.win
+        body = ttk.Frame(w, padding=14)
+        body.pack(fill="both", expand=True)
+
+        ttk.Label(body, text="Wygląd interfejsu", font=self.app.f_bold).grid(row=0, column=0, sticky="w")
+        themes = ttk.Frame(body)
+        themes.grid(row=1, column=0, sticky="w", pady=(6, 10))
+        for t in THEMES:
+            ttk.Radiobutton(themes, text="%s   (macOS %s)" % (t.name, t.os), value=t.id, variable=self.var_theme,
+                            command=self.changed).pack(anchor="w", pady=1)
+        self.desc = ttk.Label(body, wraplength=420, justify="left")
+        self.desc.grid(row=2, column=0, sticky="w", pady=(0, 12))
+
+        ttk.Label(body, text="Tryb", font=self.app.f_bold).grid(row=3, column=0, sticky="w")
+        modes = ttk.Frame(body)
+        modes.grid(row=4, column=0, sticky="w", pady=(4, 10))
+        ttk.Radiobutton(modes, text="Jasny", value="light", variable=self.var_dark, command=self.changed).pack(side="left")
+        ttk.Radiobutton(modes, text="Ciemny", value="dark", variable=self.var_dark, command=self.changed).pack(side="left", padx=12)
+
+        opts = ttk.Frame(body)
+        opts.grid(row=5, column=0, sticky="w")
+        ttk.Label(opts, text="Kolor akcentu:").grid(row=0, column=0, sticky="w", pady=3)
+        acc = ttk.Combobox(opts, state="readonly", width=16, textvariable=self.var_accent, values=list(ACCENTS))
+        acc.grid(row=0, column=1, padx=8)
+        ttk.Label(opts, text="Ramka okna macOS:").grid(row=1, column=0, sticky="w", pady=3)
+        chrome = ttk.Combobox(opts, state="readonly", width=16, textvariable=self.var_chrome,
+                              values=[lbl for lbl, _ in self.CHROME_CHOICES])
+        chrome.grid(row=1, column=1, padx=8)
+        for box in (acc, chrome):
+            box.bind("<<ComboboxSelected>>", lambda e: self.changed())
+        ttk.Checkbutton(body, text="Pokazuj ramki połączeń na podglądzie", variable=self.var_conn,
+                        command=self.changed).grid(row=6, column=0, sticky="w", pady=(10, 0))
+
+        btns = ttk.Frame(body)
+        btns.grid(row=7, column=0, sticky="e", pady=(14, 0))
+        ttk.Button(btns, text="Przywróć domyślne", command=self.reset).pack(side="left", padx=6)
+        ttk.Button(btns, text="Zamknij", command=self.win.destroy).pack(side="left")
+
+    def collect(self):
+        chrome = dict(self.CHROME_CHOICES).get(self.var_chrome.get())
+        return Settings(theme=self.var_theme.get(), appearance=self.var_dark.get(), accent=self.var_accent.get(),
+                        chrome=chrome, zoom=self.app.settings.zoom, show_connections=bool(self.var_conn.get()))
+
+    def changed(self):
+        self._show_desc()
+        self.app.apply_settings(self.collect())
+
+    def _show_desc(self):
+        t = get_theme(self.var_theme.get())
+        self.desc.config(text=t.desc)
+
+    def reset(self):
+        d = Settings(zoom=self.app.settings.zoom)
+        self.var_theme.set(d.theme)
+        self.var_dark.set(d.appearance)
+        self.var_accent.set(d.accent)
+        self.var_chrome.set(self._chrome_label(d.chrome))
+        self.var_conn.set(d.show_connections)
+        self.changed()
