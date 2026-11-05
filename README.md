@@ -61,7 +61,7 @@ cd storyboard-viewer
 pip install .            # albo: pipx install .   /   pip install -e ".[dev]"  (do developmentu)
 ```
 
-Bez instalacji też zadziała: `PYTHONPATH=src python3 -m storyboard_viewer Main.storyboard`.
+Bez instalacji też zadziała (z katalogu repozytorium): `python3 src/storyboard_viewer Main.storyboard` albo `PYTHONPATH=src python3 -m storyboard_viewer Main.storyboard`.
 
 > **Fonty.** SF Pro nie istnieje na Linuxie, więc program wybiera najbliższy dostępny krój
 > (Inter, Cantarell, Noto Sans, … DejaVu Sans). Im bliżej SF-a, tym wierniejszy wygląd – np. `sudo apt install fonts-inter`.
