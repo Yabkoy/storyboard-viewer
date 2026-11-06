@@ -3,11 +3,11 @@ import unittest
 from storyboard_viewer.style import Pal, hexrgb, mix
 from storyboard_viewer.themes import ACCENTS, DEFAULT_THEME, THEMES, Theme, get_theme, theme_ids
 
-EXPECTED = ["tiger", "leopard", "lion", "yosemite", "bigsur", "tahoe", "goldengate"]
+EXPECTED = ["tiger", "leopard", "lion", "yosemite", "bigsur", "tahoe"]
 
 
 class ThemeCatalogTests(unittest.TestCase):
-    def test_order_runs_from_tiger_to_golden_gate(self):
+    def test_order_runs_from_tiger_to_tahoe(self):
         self.assertEqual(theme_ids(), EXPECTED)
         self.assertEqual(len(set(theme_ids())), len(THEMES))
 
@@ -16,12 +16,17 @@ class ThemeCatalogTests(unittest.TestCase):
         self.assertEqual(get_theme().id, "bigsur")
         self.assertEqual(get_theme(None).id, "bigsur")
 
+    def test_removed_theme_is_gone(self):
+        self.assertNotIn("goldengate", theme_ids())
+        with self.assertRaises(ValueError):
+            get_theme("goldengate")
+
     def test_get_theme_accepts_instance_and_rejects_unknown(self):
         th = get_theme("tiger")
         self.assertIs(get_theme(th), th)
         with self.assertRaises(ValueError) as cm:
             get_theme("windows95")
-        self.assertIn("goldengate", str(cm.exception))
+        self.assertIn("tahoe", str(cm.exception))
 
     def test_metadata_is_complete(self):
         for t in THEMES:
@@ -29,7 +34,7 @@ class ThemeCatalogTests(unittest.TestCase):
             self.assertTrue(t.name and t.os and t.desc, t.id)
             self.assertIn(t.family, ("aqua", "lion", "flat", "modern", "glass"))
             self.assertIn(t.btn_style, ("gel", "grad", "flat", "modern", "glass"))
-            self.assertIn(t.traffic, ("gel", "flat", "modern", "glass3d"))
+            self.assertIn(t.traffic, ("gel", "flat", "modern"))
             self.assertIn(t.check, ("classic", "accent"))
             self.assertIn(t.slider, ("groove", "fill", "glass"))
             self.assertIn(t.progress, ("aqua", "thin", "glass"))
@@ -41,8 +46,8 @@ class ThemeCatalogTests(unittest.TestCase):
         self.assertFalse(leopard.pinstripe)
         self.assertIsNone(tiger.btn_radius)                       # kapsulowe przyciski Aqua
         self.assertEqual(get_theme("bigsur").title_h, 28)
-        self.assertGreater(get_theme("tahoe").win_radius, get_theme("goldengate").win_radius)  # GG: mniej zaokraglone
-        self.assertEqual(get_theme("goldengate").traffic, "glass3d")                           # GG: szklane 3D
+        self.assertGreater(get_theme("tahoe").win_radius, get_theme("bigsur").win_radius)    # Liquid Glass: rounder windows
+        self.assertGreater(get_theme("tahoe").ctrl_h, get_theme("bigsur").ctrl_h)             # ... and taller controls
         self.assertEqual(get_theme("yosemite").traffic, "flat")
 
 
@@ -74,7 +79,7 @@ class PaletteTests(unittest.TestCase):
             self.assertEqual(p.accent, hexrgb(ACCENTS[name][0]))
             self.assertEqual(Pal(True, "bigsur", name).accent, hexrgb(ACCENTS[name][1]))
             self.assertGreaterEqual(sum(p.accent_top[:3]), sum(p.accent[:3]))
-        # "blue" zalezy od motywu, pozostale akcenty nie
+        # "blue" depends on the theme, the other accents do not
         self.assertNotEqual(Pal(False, "tiger", "blue").accent, Pal(False, "bigsur", "blue").accent)
         self.assertEqual(Pal(False, "tiger", "red").accent, Pal(False, "tahoe", "red").accent)
 

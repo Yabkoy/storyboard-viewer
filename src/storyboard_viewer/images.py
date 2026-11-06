@@ -1,9 +1,9 @@
-"""Wyszukiwanie i ladowanie obrazkow (Assets.xcassets i luzne pliki)."""
+"""Finding and loading images (Assets.xcassets and loose files)."""
 import os
 
 try:
     from PIL import Image
-except ImportError:  # Pillow opcjonalny dla trybu --dump
+except ImportError:  # Pillow is optional for --dump
     Image = None
 
 from .constants import IMG_EXT
@@ -70,7 +70,7 @@ class ImageIndex:
         return self.best.get(k) or self.best.get(os.path.splitext(k)[0])
 
     def load(self, name):
-        """-> (PIL RGBA, scale) albo None"""
+        """-> (PIL RGBA image, scale) or None"""
         if not name or Image is None:
             return None
         k = name.lower()

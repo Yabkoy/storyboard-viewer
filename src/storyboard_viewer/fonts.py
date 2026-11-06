@@ -1,4 +1,4 @@
-"""Wybor najblizszego dostepnego fontu systemowego (SF Pro nie istnieje na Linuxie)."""
+"""Pick the closest available system font (SF Pro does not exist on Linux)."""
 import os
 import subprocess
 

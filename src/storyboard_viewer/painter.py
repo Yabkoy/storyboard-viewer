@@ -1,4 +1,4 @@
-"""Prymitywy rysowania (Pillow) zalezne od motywu: ksztalty, gradienty, zel, szklo, kulki okna."""
+"""Theme-aware drawing primitives (Pillow): shapes, gradients, gel, glass, window lights."""
 import math
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
@@ -17,7 +17,7 @@ BLACK = (0, 0, 0, 255)
 
 
 class Painter:
-    """Baza Renderera: wspolny stan (obraz, motyw, skala) i funkcje rysujace bez wiedzy o storyboardzie."""
+    """Base of the Renderer: shared state (image, theme, scale) and drawing helpers that know nothing about storyboards."""
 
     def init_paint(self, zoom, dark, theme, accent, ss):
         self.th = get_theme(theme)
@@ -140,9 +140,9 @@ class Painter:
         else:
             self.picture_glyph((cx - size, cy - size, cx + size, cy + size), color)
 
-    # ---- motyw: promienie i kolory pomocnicze
+    # ---- theme: radii and helper colors
     def brad(self, vh):
-        """Promien przycisku o wysokosci vh (px): kapsula albo staly promien motywu."""
+        """Corner radius of a button that is vh px tall: a capsule or the fixed radius of the theme."""
         r = self.th.btn_radius
         return vh / 2 if r is None else r * self.k
 
@@ -155,7 +155,7 @@ class Painter:
         return mix(c, WHITE, t)
 
     def gloss(self, b, r, a0=150, a1=30, frac=0.5):
-        """Biale 'szklane' odbicie w gornej czesci ksztaltu (przezroczystosc a0 -> a1)."""
+        """White 'glass' reflection on the upper part of a shape (opacity a0 -> a1)."""
         x0, y0, x1, y1 = iv(b)
         w, h = x1 - x0, y1 - y0
         if w <= 2 or h <= 2:
@@ -171,7 +171,7 @@ class Painter:
         self.im.paste((255, 255, 255), (x0, y0), m)
 
     def barber(self, b, rad, alpha=60):
-        """Ukosne prazki paska postepu Aqua (barber pole)."""
+        """Diagonal stripes of the Aqua progress bar (barber pole)."""
         x0, y0, x1, y1 = iv(b)
         w, h = x1 - x0, y1 - y0
         if w <= 2 or h <= 2:
@@ -186,7 +186,7 @@ class Painter:
         self.im.paste((255, 255, 255), (x0, y0), ImageChops.multiply(m, rm))
 
     def pinstripe(self, y0, Wl, Hl):
-        """Prazkowane tlo okien Aqua (Tiger)."""
+        """Pinstriped window background of Aqua (Tiger)."""
         col = self.pal.pin
         if col[3] == 0:
             return
@@ -196,7 +196,7 @@ class Painter:
             self.d.line([(0, y), (Wl, y)], fill=col, width=w)
 
     def face(self, b, rad, accent=False, shadow=True):
-        """Tlo przycisku/pop-upa/segmentu wedlug stylu motywu (zel, gradient, plaski, nowoczesny, szklo)."""
+        """Face of a button / pop-up / segment in the style of the theme (gel, gradient, flat, modern, glass)."""
         th, pal, k = self.th, self.pal, self.k
         d = pal.dark
         st = th.btn_style
@@ -254,7 +254,7 @@ class Painter:
                 self.rr(b, rad, outline=edge)
 
     def check_box(self, b, on, mixed=False, radio=False):
-        """Checkbox / radio: klasyczny (zel, czarny znacznik) albo w kolorze akcentu."""
+        """Checkbox / radio: classic (gel, black mark) or filled with the accent color."""
         th, pal, k = self.th, self.pal, self.k
         d = pal.dark
         x0, y0, x1, y1 = b
@@ -296,21 +296,19 @@ class Painter:
         elif mixed:
             self.line([(x0 + .25 * s, cy), (x0 + .75 * s, cy)], WHITE, 1.9)
 
-    def _gel_ball(self, cx, cy, r, c, glassy=False):
+    def _gel_ball(self, cx, cy, r, c):
         d = self.d
         d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=self.darker(c, 0.32))
         i = r * 0.9
         d.ellipse((cx - i, cy - i, cx + i, cy + i), fill=c)
         d.ellipse((cx - r * .62, cy + r * .05, cx + r * .62, cy + r * .85), fill=self.lighter(c, 0.55)[:3] + (170,))
-        d.ellipse((cx - r * .64, cy - r * .9, cx + r * .64, cy - r * .06), fill=(255, 255, 255, 235 if glassy else 200))
-        if glassy:
-            d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=(255, 255, 255, 150), width=max(1, int(self.k * 0.7)))
+        d.ellipse((cx - r * .64, cy - r * .9, cx + r * .64, cy - r * .06), fill=(255, 255, 255, 200))
 
     def traffic_lights(self, thp):
-        """Trzy przyciski okna: zelowe (Aqua), plaskie (Yosemite+), nowoczesne albo szklane 3D (Golden Gate)."""
+        """The three window buttons: gel (Aqua), flat (Yosemite) or modern (Big Sur and later)."""
         th, k = self.th, self.k
         mode = th.traffic
-        if mode in ("gel", "glass3d"):
+        if mode == "gel":
             cols = ["#ec5b4f", "#f2c14b", "#5cc04c"]
         elif mode == "flat":
             cols = ["#fc605c", "#fdbc40", "#34c84a"]
@@ -323,8 +321,8 @@ class Painter:
         for i, c in enumerate(cols):
             cx = (th.traffic_x + i * th.traffic_step) * k
             col = hexrgb(c)
-            if mode in ("gel", "glass3d"):
-                self._gel_ball(cx, cy, r, col, glassy=(mode == "glass3d"))
+            if mode == "gel":
+                self._gel_ball(cx, cy, r, col)
             else:
                 self.d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=col, outline=hexrgb(rims[c]),
                                width=max(1, int(k * 0.6)))

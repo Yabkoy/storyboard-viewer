@@ -1,4 +1,4 @@
-"""Kolory, paleta macOS (jasna/ciemna) i odczyt fontow z XML-a."""
+"""Colors, the macOS palette (light / dark) and font lookup from the XML."""
 from .constants import META
 from .themes import ACCENTS, get_theme
 
@@ -9,12 +9,12 @@ def hexrgb(h, a=255):
 
 
 def mix(c1, c2, t):
-    """Mieszanie kolorow RGBA: t=0 -> c1, t=1 -> c2 (alfa z c1)."""
+    """Blend two RGBA colors: t=0 -> c1, t=1 -> c2 (alpha taken from c1)."""
     return tuple(int(c1[i] + (c2[i] - c1[i]) * t) for i in range(3)) + ((c1[3] if len(c1) > 3 else 255),)
 
 
 class Pal:
-    """Paleta kolorow dla motywu, trybu (jasny/ciemny) i akcentu. Domyslnie Big Sur+."""
+    """Color palette for a theme, appearance (light / dark) and accent. Defaults to Big Sur."""
 
     def __init__(self, dark=False, theme=None, accent="blue"):
         th = get_theme(theme)
@@ -98,7 +98,7 @@ def rgba_of(el, key, pal):
 
 
 def font_of(n, default=13.0):
-    """(rozmiar_pt, bold) z <font> (macOS) lub <fontDescription> (iOS)."""
+    """(size_pt, bold) from <font> (macOS) or <fontDescription> (iOS)."""
     for el in (n.el, n.cell()):
         if el is None:
             continue

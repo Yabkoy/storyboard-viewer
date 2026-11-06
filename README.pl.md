@@ -1,0 +1,182 @@
+# storyboard-viewer
+
+[English](README.md) · **Polski**
+
+Podgląd plików Xcode **`.storyboard` i `.xib`** na Linuxie – w stylu macOS, w **sześciu wyglądach: od Aqua (Mac OS X Tiger) po
+Liquid Glass (macOS Tahoe)**, w trybie jasnym i ciemnym, z interfejsem w **pięciu językach**.
+
+Pokazuje, jak wygląda interfejs, **jakich używa obrazków**, **do czego podłączona jest każda kontrolka** (outlety, akcje, segue)
+oraz – gdy obok leży kod źródłowy – **dokładny plik i linię każdego połączenia**, ze źródłem, które reaguje na myszkę.
+Powstało przy przenoszeniu aplikacji macOS / iOS na Linuxa, gdzie nie ma Interface Buildera.
+
+| Wygląd | Jasny | Ciemny |
+|---|:---:|:---:|
+| **Aqua – Mac OS X Tiger**<br>macOS 10.4<br>`--theme tiger` | <img src="docs/themes/tiger-light.png" width="330"> | <img src="docs/themes/tiger-dark.png" width="330"> |
+| **Leopard / Snow Leopard**<br>macOS 10.5–10.6<br>`--theme leopard` | <img src="docs/themes/leopard-light.png" width="330"> | <img src="docs/themes/leopard-dark.png" width="330"> |
+| **Lion – Mavericks**<br>macOS 10.7–10.9<br>`--theme lion` | <img src="docs/themes/lion-light.png" width="330"> | <img src="docs/themes/lion-dark.png" width="330"> |
+| **Yosemite – Catalina**<br>macOS 10.10–10.15<br>`--theme yosemite` | <img src="docs/themes/yosemite-light.png" width="330"> | <img src="docs/themes/yosemite-dark.png" width="330"> |
+| **Big Sur – Sequoia**<br>macOS 11–15<br>`--theme bigsur` | <img src="docs/themes/bigsur-light.png" width="330"> | <img src="docs/themes/bigsur-dark.png" width="330"> |
+| **Tahoe – Liquid Glass**<br>macOS 26<br>`--theme tahoe` | <img src="docs/themes/tahoe-light.png" width="330"> | <img src="docs/themes/tahoe-dark.png" width="330"> |
+
+*Ta sama scena z `examples/MacApp`, wyrenderowana poleceniem `storyboard-viewer --png … --theme <id> [--appearance dark]`.*
+
+## Funkcje
+
+- **Storyboardy i XIB-y.** `.storyboard` (wiele scen) oraz `.xib` (okna, widoki, *File's Owner*, *First Responder*) – macOS i iOS.
+- **Powiązanie ze źródłem.** Każdy outlet, akcja i segue jest dopasowywany do linii kodu, która go deklaruje
+  (Swift, Objective-C, a także metody w Java / Kotlin / C# / Python / C++). Tabele połączeń mają kolumny **Plik** i **Linia**,
+  a **podgląd źródła** pokazuje plik ze wszystkimi liniami połączeń podkreślonymi.
+- **Interaktywne podświetlanie.** Najedź na element w podglądzie – albo na linię kodu, albo na wiersz tabeli połączeń – a podświetlą
+  się: element, elementy z nim połączone, strzałki między nimi, odpowiednie linie kodu i opis połączeń.
+  Kliknięcie linii kodu zaznacza jej element.
+- **Sześć wyglądów** do wyboru w **Ustawieniach** (`Ctrl+,`), z podglądem na żywo:
+
+  | Id | Wygląd | Cechy |
+  |----|--------|-------|
+  | `tiger` | Aqua – Mac OS X Tiger (10.4) | żelowe kapsułowe przyciski, prążkowane tło okien, błyszczące kulki okna, niebieskie paski w tabelach |
+  | `leopard` | Leopard / Snow Leopard (10.5–10.6) | ujednolicony szary pasek tytułu, żelowe przyciski, gładkie tło |
+  | `lion` | Lion – Mavericks (10.7–10.9) | spłaszczone gradienty zamiast żelu, przyciski z małym promieniem, połyskujące kulki |
+  | `yosemite` | Yosemite – Catalina (10.10–10.15) | płaski design: białe przyciski z cienką ramką, płaskie kulki okna |
+  | `bigsur` | Big Sur – Sequoia (11–15) | zaokrąglone kontrolki z delikatnym cieniem *(domyślny)* |
+  | `tahoe` | Tahoe – Liquid Glass (26) | wysokie, kapsułowe kontrolki „ze szkła”, mocno zaokrąglone okna |
+
+- **Tryb jasny i ciemny** w każdym wyglądzie oraz **8 kolorów akcentu**. Ustawienia są zapamiętywane.
+- **Pięć języków interfejsu**: English (domyślny), Polski, Deutsch, Español, Français – wybierany automatycznie z ustawień systemu
+  albo w Ustawieniach. Tłumaczone jest wszystko: okno, dialogi, `--help` i komunikaty.
+- **Obrazki** z `Assets.xcassets` i luźnych plików, skalowane jak w Xcode.
+- **Poprawne współrzędne**: AppKit (`y` od dołu rodzica) i iOS (od góry).
+- Tryby bez GUI: `--dump` (tekst, z `[Plik.swift:linia]`) i `--png` (render do pliku) – wygodne w skryptach i CI.
+
+![XIB w wyglądzie Tahoe](docs/xib-tahoe.png)
+
+## Okno programu
+
+- **Lewo:** drzewo scen (`↔` oznacza elementy z połączeniami).
+- **Środek:** wyrenderowana scena. Pomarańczowe przerywane ramki to elementy z połączeniami (przełącznik *Połączenia*).
+  Zaznaczony element: niebieska ramka, **zielona** = na co wskazuje, **fioletowa** = kto na niego wskazuje.
+  Najechanie: **żółte** ramki i strzałki między połączonymi elementami.
+- **Prawo, góra:** *Wybrany element* (szczegóły i wszystkie jego połączenia) oraz *Wszystkie połączenia sceny*. Obie tabele mają
+  kolumny **Plik** i **Linia**. Klik na wierszu otwiera źródło, dwuklik skacze do elementu.
+- **Prawo, dół:** **podgląd źródła** – numery linii, a każda linia z połączeniem tego dokumentu jest podkreślona.
+- **Dół:** pasek stanu z opisem tego, nad czym jest kursor.
+
+### Powiązanie ze źródłem
+
+Folder projektu wybierasz przyciskiem **Projekt…** (lub `--project DIR`). Domyślnie jest wykrywany: najbliższy folder nadrzędny
+pliku, w którym leży `.xcodeproj`, `.xcworkspace` lub `.xcassets`. Pliki źródłowe są indeksowane (nazwa klasy → pliki),
+a każde połączenie jest wyszukiwane w klasie, do której należy:
+
+| Połączenie | Szukane w | Wzorzec |
+|------------|-----------|---------|
+| `outlet` / `outletCollection` | klasa obiektu-*właściciela* (`customClass`) | `@IBOutlet … nazwa` (Swift, w jednej linii lub atrybut linię wyżej), `IBOutlet … *nazwa;` (Objective-C) |
+| `action` | klasa *celu* (`destination` w iOS, `target` w macOS) | `func nazwa`, `- (IBAction)nazwa:`, `def nazwa`, `void nazwa`, `fun nazwa` |
+| `segue` z `identifier` | klasa najbliższego kontrolera widoku | literał `"identifier"` |
+
+- Objective-C: implementacja (`.m`) ma pierwszeństwo przed nagłówkiem (`.h`); linia z nagłówka zostaje jako druga referencja.
+- Właściwości odziedziczone z klas systemowych (`window`, `delegate` pola tekstowego …) i segue typu relationship nie mają źródła –
+  pokazują puste komórki.
+- Pomijane: `Pods`, `Carthage`, `node_modules`, `build`, `DerivedData`, foldery ukryte, pliki powyżej 2 MB (maks. 40 000 plików).
+
+## Instalacja
+
+Wymagania: Python ≥ 3.9, **tkinter** (okno) i **Pillow ≥ 10.1** (rysowanie).
+
+```bash
+# Debian / Ubuntu
+sudo apt install python3-tk python3-pil fontconfig
+# Fedora:  sudo dnf install python3-tkinter python3-pillow
+# Arch:    sudo pacman -S tk python-pillow
+
+git clone https://github.com/<twoj-login>/storyboard-viewer.git
+cd storyboard-viewer
+pip install .            # albo: pipx install .   /   pip install -e ".[dev]"  (do developmentu)
+```
+
+Bez instalacji, z katalogu repozytorium:
+
+```bash
+python3 src/storyboard_viewer Main.storyboard
+# albo
+PYTHONPATH=src python3 -m storyboard_viewer Main.storyboard
+```
+
+> **Fonty.** SF Pro nie istnieje na Linuxie, więc używany jest najbliższy dostępny krój (Inter, Cantarell, Noto Sans, … DejaVu Sans).
+> Im bliżej SF-a, tym wierniejszy wygląd – np. `sudo apt install fonts-inter`.
+
+## Użycie
+
+```bash
+storyboard-viewer MyApp/Base.lproj/Main.storyboard             # okno
+storyboard-viewer PreferencesWindow.xib                        # XIB też
+storyboard-viewer Main.storyboard --project ~/Projects/MyApp   # inny folder projektu
+
+storyboard-viewer --list-themes                                # dostępne wyglądy
+storyboard-viewer Main.storyboard --dump                       # drzewo widoków i połączenia jako tekst
+storyboard-viewer Main.storyboard --png scena.png --scene 1 --zoom 2 \
+                  --theme tiger --appearance dark --accent graphite
+storyboard-viewer --lang pl Main.storyboard                    # inny język interfejsu
+```
+
+| Opcja | Znaczenie |
+|-------|-----------|
+| `--project DIR` (`--assets`) | folder z kodem źródłowym i obrazkami (domyślnie wykrywany z położenia pliku) |
+| `--dump` | wypisz sceny, widoki i połączenia jako tekst, bez GUI; `[Plik:linia]` wskazuje linię kodu |
+| `--png PLIK` | wyrenderuj scenę do PNG, bez GUI |
+| `--scene N` | numer sceny dla `--png` (od 0; `.xib` ma jedną scenę) |
+| `--zoom X` | powiększenie dla `--png` |
+| `--theme ID` | wygląd dla `--png`: `tiger`, `leopard`, `lion`, `yosemite`, `bigsur` (domyślny), `tahoe` |
+| `--appearance light\|dark` | tryb jasny/ciemny dla `--png` (`--dark` to skrót) |
+| `--accent NAZWA` | kolor akcentu dla `--png`: blue, purple, pink, red, orange, yellow, green, graphite |
+| `--no-chrome` | bez ramki okna macOS dla `--png` |
+| `--list-themes` | wypisz wyglądy i zakończ |
+| `--lang KOD` | język interfejsu: `auto`, `en`, `pl`, `de`, `es`, `fr` |
+
+### Ustawienia
+
+Przycisk **Ustawienia…** (albo `Ctrl+,`) otwiera okno, w którym zmienisz – ze skutkiem natychmiastowym – wygląd, tryb jasny/ciemny,
+kolor akcentu, ramkę okna macOS (automatycznie / zawsze / nigdy), ramki połączeń oraz **język**. Zapisują się w
+`~/.config/storyboard-viewer/settings.json` (lub `$XDG_CONFIG_HOME/storyboard-viewer/settings.json`). Uszkodzony plik albo nieznane
+wartości są ignorowane (wracają domyślne), a wygląd, który już nie istnieje, wraca do domyślnego.
+
+### Języki
+
+Język interfejsu to domyślnie `auto`: program czyta `LC_ALL` / `LC_MESSAGES` / `LANGUAGE` / `LANG`, a w razie braku używa angielskiego.
+Dostępne: **English**, **Polski**, **Deutsch**, **Español**, **Français**. Zmienisz go w *Ustawienia → Język* (okno jest od razu
+budowane na nowo) albo przez `--lang`.
+
+Nowy język to plik `src/storyboard_viewer/locales/<kod>.py` ze słownikiem `STRINGS` o **dokładnie tych samych kluczach** co `locales/en.py`
+oraz wpis w `LANGUAGES` (`i18n.py`). Testy sprawdzają, że każdy katalog ma te same klucze i te same `{placeholdery}` co angielski.
+
+## Jak to działa
+
+Pełny opis architektury (parser, współrzędne, połączenia, źródła, obrazki, wyglądy, renderer) znajdziesz w angielskim
+[README.md](README.md#how-it-works). W skrócie: `model.py` czyta XML do drzewa węzłów i połączeń, `sources.py` dopasowuje połączenia
+do linii kodu, `renderer.py` i `painter.py` rysują scenę w Pillow według motywu z `themes.py`, a `gui.py` pokazuje to w tkinterze
+razem z podglądem źródła (`sourceview.py`). Tłumaczenia są w `locales/`, a ustawienia w `settings.py`.
+
+## Ograniczenia
+
+- **Wyglądy są przybliżeniami** prawdziwych systemów (kształty, proporcje, kolory), nie pikselowymi kopiami.
+- **Tryb ciemny w starszych wyglądach** (Tiger – High Sierra) to wariant „jak by to wyglądało” – tamte systemy go nie miały
+  (pojawił się w macOS 10.14 Mojave).
+- Używane są ramki zapisane w pliku; **Auto Layout nie jest przeliczany**.
+- Powiązanie ze źródłem opiera się na tekście (wyrażenia regularne, bez prawdziwego parsowania) – nietypowe deklaracje,
+  selektory z wieloma argumentami w Swifcie czy kod generowany mogą nie zostać znalezione.
+- Brak obrazków wektorowych (PDF / SVG), symboli SF Symbols i nazwanych kolorów z katalogu zasobów.
+- Skompilowane `.nib` nie są obsługiwane, tylko źródłowe `.storyboard` i `.xib`.
+
+## Rozwój
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+pytest
+python tools/make_gallery.py      # odśwież screenshoty w docs/
+```
+
+Struktura katalogów i opis testów: [README.md](README.md#development). Nowa kontrolka = metoda `d_<tag>(self, n, b)` w `Renderer`,
+nowy wygląd = wpis w `THEMES`, nowy język = plik w `locales/`.
+
+## Licencja
+
+[MIT](LICENSE)

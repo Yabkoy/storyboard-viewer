@@ -1,23 +1,26 @@
-"""Interfejs wiersza polecen."""
+"""Command line interface."""
 import argparse
 import sys
 
 from . import __version__
+from .i18n import LANGUAGES, set_language, t
 from .images import ImageIndex
 from .model import Storyboard
 from .renderer import HAVE_PIL, Renderer
+from .sources import SourceIndex
 from .themes import ACCENTS, THEMES, get_theme, theme_ids
 
 
 def dump(sb, out=None):
-    """Wypisuje drzewo widokow wraz z polaczeniami (outlet/action/segue) jako tekst."""
+    """Print the view tree with every connection; ``[File:line]`` marks the matching source line."""
     out = out or sys.stdout
 
     def rec(n, d):
         fr = "  frame=(%g, %g, %g, %g)" % n.frame if n.frame else ""
         print("  " * (d + 1) + n.title() + fr, file=out)
         for c in n.out:
-            print("  " * (d + 2) + "-> %s %s -> %s" % (c.type_name(), c.detail(), c.target()), file=out)
+            where = "  [%s:%d]" % (c.src.name, c.src.line) if c.src else ""
+            print("  " * (d + 2) + "-> %s %s -> %s%s" % (c.type_name(), c.detail(), c.target(), where), file=out)
         for ch in n.children:
             rec(ch, d + 1)
 
@@ -27,34 +30,47 @@ def dump(sb, out=None):
             rec(ch, 0)
 
 
+def list_themes(out=None):
+    out = out or sys.stdout
+    for th in THEMES:
+        print("%-10s %-24s macOS %-12s %s" % (th.id, th.name, th.os, t("theme.%s.desc" % th.id)), file=out)
+
+
+def _early_language(argv):
+    """``--lang`` has to be known before argparse builds its (translated) help."""
+    argv = list(argv if argv is not None else sys.argv[1:])
+    for i, a in enumerate(argv):
+        if a == "--lang" and i + 1 < len(argv):
+            return argv[i + 1]
+        if a.startswith("--lang="):
+            return a.split("=", 1)[1]
+    return "auto"
+
+
 def build_parser():
-    p = argparse.ArgumentParser(
-        prog="storyboard-viewer",
-        description="Podglad plikow Xcode .storyboard w stylu macOS (dziala na Linuxie).")
-    p.add_argument("storyboard", nargs="?", help="plik .storyboard lub .xib do otwarcia")
-    p.add_argument("--assets", metavar="DIR", help="katalog z obrazkami / Assets.xcassets")
-    p.add_argument("--dump", action="store_true", help="wypisz drzewo i polaczenia jako tekst (bez GUI)")
-    p.add_argument("--png", metavar="PLIK", help="wyrenderuj scene do PNG (bez GUI)")
-    p.add_argument("--scene", type=int, default=0, metavar="N", help="numer sceny dla --png (od 0)")
-    p.add_argument("--zoom", type=float, default=1.0, help="powiekszenie dla --png (domyslnie 1.0)")
-    p.add_argument("--theme", default="bigsur", metavar="ID", help="motyw wygladu dla --png: %s" % ", ".join(theme_ids()))
-    p.add_argument("--appearance", choices=("light", "dark"), default="light", help="tryb jasny/ciemny dla --png")
-    p.add_argument("--dark", action="store_true", help="skrot dla --appearance dark")
-    p.add_argument("--accent", default="blue", choices=sorted(ACCENTS), help="kolor akcentu dla --png")
-    p.add_argument("--list-themes", action="store_true", help="wypisz dostepne motywy i zakoncz")
-    p.add_argument("--no-chrome", action="store_true", help="bez ramki okna macOS dla --png")
+    p = argparse.ArgumentParser(prog="storyboard-viewer", description=t("cli.description"))
+    p.add_argument("storyboard", nargs="?", help=t("cli.arg.storyboard"))
+    p.add_argument("--project", "--assets", dest="project", metavar="DIR", help=t("cli.arg.project"))
+    p.add_argument("--dump", action="store_true", help=t("cli.arg.dump"))
+    p.add_argument("--png", metavar="FILE", help=t("cli.arg.png"))
+    p.add_argument("--scene", type=int, default=0, metavar="N", help=t("cli.arg.scene"))
+    p.add_argument("--zoom", type=float, default=1.0, help=t("cli.arg.zoom"))
+    p.add_argument("--theme", default="bigsur", metavar="ID", help=t("cli.arg.theme", themes=", ".join(theme_ids())))
+    p.add_argument("--appearance", choices=("light", "dark"), default="light", help=t("cli.arg.appearance"))
+    p.add_argument("--dark", action="store_true", help=t("cli.arg.dark"))
+    p.add_argument("--accent", default="blue", choices=sorted(ACCENTS), help=t("cli.arg.accent"))
+    p.add_argument("--no-chrome", action="store_true", help=t("cli.arg.no_chrome"))
+    p.add_argument("--list-themes", action="store_true", help=t("cli.arg.list_themes"))
+    p.add_argument("--lang", default="auto", choices=["auto"] + list(LANGUAGES),
+                   help=t("cli.arg.lang", languages=", ".join(["auto"] + list(LANGUAGES))))
     p.add_argument("--version", action="version", version="%(prog)s " + __version__)
     return p
 
 
-def list_themes(out=None):
-    out = out or sys.stdout
-    for t in THEMES:
-        print("%-11s %-26s macOS %-12s %s" % (t.id, t.name, t.os, t.desc), file=out)
-
-
 def main(argv=None):
+    set_language(_early_language(argv))
     args = build_parser().parse_args(argv)
+    set_language(args.lang)
 
     if args.list_themes:
         list_themes()
@@ -62,42 +78,46 @@ def main(argv=None):
 
     if args.dump:
         if not args.storyboard:
-            sys.exit("Podaj plik .storyboard")
-        dump(Storyboard(args.storyboard))
+            sys.exit(t("cli.err.need_file"))
+        sb = Storyboard(args.storyboard)
+        sources = SourceIndex()
+        sources.scan(args.project or ImageIndex.guess_root(args.storyboard))
+        sources.attach(sb)
+        dump(sb)
         return 0
 
     if args.png:
         if not args.storyboard:
-            sys.exit("Podaj plik .storyboard")
+            sys.exit(t("cli.err.need_file"))
         if not HAVE_PIL:
-            sys.exit("Brak Pillow. Zainstaluj: pip install pillow")
+            sys.exit(t("cli.err.no_pillow"))
         try:
             theme = get_theme(args.theme)
-        except ValueError as e:
-            sys.exit(str(e))
+        except ValueError:
+            sys.exit(t("cli.err.unknown_theme", theme=args.theme, available=", ".join(theme_ids())))
         sb = Storyboard(args.storyboard)
         if not 0 <= args.scene < len(sb.scenes):
-            sys.exit("Nie ma sceny %d (plik ma %d scen)" % (args.scene, len(sb.scenes)))
+            sys.exit(t("cli.err.no_scene", n=args.scene, count=len(sb.scenes)))
         idx = ImageIndex()
-        idx.scan(args.assets or ImageIndex.guess_root(args.storyboard))
+        idx.scan(args.project or ImageIndex.guess_root(args.storyboard))
         chrome = False if args.no_chrome else None
         dark = args.dark or args.appearance == "dark"
         img = Renderer(sb, idx, args.zoom, dark, chrome, theme=theme, accent=args.accent).render(sb.scenes[args.scene])
         if img is None:
-            sys.exit("Ta scena nie ma widokow do narysowania")
+            sys.exit(t("cli.err.empty_scene"))
         img.save(args.png)
-        print("zapisano %s %s" % (args.png, img.size))
+        print(t("cli.saved", path=args.png, size=img.size))
         return 0
 
     try:
         import tkinter as tk
     except ImportError:
-        sys.exit("Brak tkintera. Zainstaluj: sudo apt install python3-tk")
+        sys.exit(t("cli.err.no_tk"))
     if not HAVE_PIL:
-        sys.exit("Brak Pillow. Zainstaluj: pip install pillow")
+        sys.exit(t("cli.err.no_pillow"))
     from .gui import App
     root = tk.Tk()
-    App(root, args.storyboard, args.assets)
+    App(root, args.storyboard, args.project)
     root.mainloop()
     return 0
 

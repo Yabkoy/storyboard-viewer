@@ -2,8 +2,9 @@ import io
 import unittest
 
 from storyboard_viewer.cli import dump
+from storyboard_viewer import i18n
 from storyboard_viewer.model import Storyboard
-from support import IOS, MAC
+from support import IOS, MAC, english
 
 
 class MacModelTests(unittest.TestCase):
@@ -17,7 +18,7 @@ class MacModelTests(unittest.TestCase):
         self.assertIn("MainViewController", self.sb.scenes[1].title())
 
     def test_appkit_coordinates_are_flipped_to_top_left(self):
-        # w XML: y=12 od dolu, wysokosc 32, rodzic ma wysokosc 460
+        # in the XML: y=12 from the bottom, height 32, the parent is 460 tall
         b1 = self.sb.nodes["B1"]
         self.assertEqual(b1.frame, (650.0, 416.0, 96.0, 32.0))
         self.assertEqual(b1.abs, (650.0, 416.0))
@@ -27,7 +28,7 @@ class MacModelTests(unittest.TestCase):
         self.assertEqual(win.frame, (0.0, 0.0, 760.0, 460.0))
 
     def test_flipped_views_keep_their_children_unflipped(self):
-        # NSTableView jest "flipped": dziecko w y=0 zostaje na gorze
+        # NSTableView is "flipped": a child at y=0 stays at the top
         self.assertEqual(self.sb.nodes["TV1"].frame[1], 0.0)
 
     def test_action_with_target_attribute_resolves(self):
@@ -55,8 +56,8 @@ class MacModelTests(unittest.TestCase):
         self.assertIn("menuItem", tags)
 
     def test_text_placeholder_and_image_helpers(self):
-        self.assertEqual(self.sb.nodes["B1"].text(), "Zaloguj")
-        self.assertEqual(self.sb.nodes["T4"].placeholder(), "np. jan.kowalski")
+        self.assertEqual(self.sb.nodes["B1"].text(), "Log In")
+        self.assertEqual(self.sb.nodes["T4"].placeholder(), "e.g. jane.doe")
         self.assertEqual(self.sb.nodes["IV1"].image_name(), "logo")
         self.assertEqual(self.sb.image_pts("logo"), (128.0, 128.0))
         self.assertIsNone(self.sb.image_pts("nie-ma"))
@@ -64,6 +65,19 @@ class MacModelTests(unittest.TestCase):
     def test_iter_nodes_covers_whole_scene(self):
         ids = {n.id for n in Storyboard.iter_nodes(self.sb.scenes[1])}
         self.assertTrue({"V1", "B1", "T4", "SV1", "TV1"} <= ids)
+
+    def test_scene_titles_follow_the_language(self):
+        english(self)
+        self.assertTrue(self.sb.scenes[1].title().startswith("Scene: "))
+        i18n.set_language("pl")
+        self.assertTrue(self.sb.scenes[1].title().startswith("Scena: "))
+        i18n.set_language("de")
+        self.assertTrue(self.sb.scenes[1].title().startswith("Szene: "))
+
+    def test_connections_have_no_source_until_indexed(self):
+        conn = self.sb.nodes["B1"].out[0]
+        self.assertEqual(conn.refs, [])
+        self.assertIsNone(conn.src)
 
     def test_dump_lists_connections(self):
         out = io.StringIO()
@@ -90,8 +104,8 @@ class IosModelTests(unittest.TestCase):
         self.assertEqual(b1.out[0].detail(), "touchUpInside")
 
     def test_ios_text_sources(self):
-        self.assertEqual(self.sb.nodes["L1"].text(), "Witaj")
-        self.assertEqual(self.sb.nodes["B1"].text(), "Zaloguj")
+        self.assertEqual(self.sb.nodes["L1"].text(), "Welcome")
+        self.assertEqual(self.sb.nodes["B1"].text(), "Log In")
         self.assertEqual(self.sb.nodes["TF1"].placeholder(), "Login")
 
 

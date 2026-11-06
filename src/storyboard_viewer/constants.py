@@ -1,4 +1,4 @@
-"""Stale wspolne dla calego pakietu."""
+"""Constants shared by the whole package."""
 
 IGNORE = {
     "connections", "constraints", "constraint",
@@ -6,9 +6,9 @@ IGNORE = {
     "userDefinedRuntimeAttributes", "userDefinedRuntimeAttribute",
 }
 CONN_TAGS = ("outlet", "outletCollection", "action", "segue")
-# widoki AppKit z odwroconym ukladem (y=0 na gorze) - ich dzieci nie sa odwracane
+# AppKit views with a flipped coordinate system (y=0 at the top): their children are not flipped again
 FLIPPED = {"tableView", "outlineView", "tableHeaderView", "clipView", "textView", "collectionView"}
-SKIP_SUBTREE = {"tableColumn"}          # prototypy komorek nie sa rysowane
+SKIP_SUBTREE = {"tableColumn"}          # cell prototypes are not drawn
 VIEWISH = {"view", "customView"}
 CONTAINERS = {"view", "customView", "clipView", "stackView", "splitView", "tableCellView",
               "tableRowView", "tableViewCell", "tableViewCellContentView", "collectionViewCell",

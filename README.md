@@ -1,12 +1,15 @@
 # storyboard-viewer
 
-Podgląd plików **Xcode `.storyboard` i `.xib`** na Linuxie – w stylu macOS, **w siedmiu wyglądach: od Aqua z Mac OS X Tiger
-po Liquid Glass z macOS 27 Golden Gate**, w trybie jasnym i ciemnym.
-Pokazuje, jak wygląda interfejs, **jakie obrazki są użyte** i **do czego (i jak) podłączona jest każda kontrolka**:
-outlety, akcje (`target` → selektor), segue. Powstało przy przepisywaniu aplikacji z macOS/iOS na Linuxa,
-gdzie nie ma Interface Buildera.
+**English** · [Polski](README.pl.md)
 
-| Motyw | Jasny | Ciemny |
+Preview Xcode **`.storyboard` and `.xib`** files on Linux – in a macOS look, in **six looks from Aqua (Mac OS X Tiger) to
+Liquid Glass (macOS Tahoe)**, in light and dark mode, with the interface in **five languages**.
+
+It shows what the interface looks like, **which images it uses**, **what every control is connected to** (outlets, actions,
+segues) and – when your source code is around – **the exact file and line of every connection**, with a source viewer that
+reacts to the mouse. Built for porting macOS / iOS apps to Linux, where Interface Builder does not exist.
+
+| Theme | Light | Dark |
 |---|:---:|:---:|
 | **Aqua – Mac OS X Tiger**<br>macOS 10.4<br>`--theme tiger` | <img src="docs/themes/tiger-light.png" width="330"> | <img src="docs/themes/tiger-dark.png" width="330"> |
 | **Leopard / Snow Leopard**<br>macOS 10.5–10.6<br>`--theme leopard` | <img src="docs/themes/leopard-light.png" width="330"> | <img src="docs/themes/leopard-dark.png" width="330"> |
@@ -14,41 +17,86 @@ gdzie nie ma Interface Buildera.
 | **Yosemite – Catalina**<br>macOS 10.10–10.15<br>`--theme yosemite` | <img src="docs/themes/yosemite-light.png" width="330"> | <img src="docs/themes/yosemite-dark.png" width="330"> |
 | **Big Sur – Sequoia**<br>macOS 11–15<br>`--theme bigsur` | <img src="docs/themes/bigsur-light.png" width="330"> | <img src="docs/themes/bigsur-dark.png" width="330"> |
 | **Tahoe – Liquid Glass**<br>macOS 26<br>`--theme tahoe` | <img src="docs/themes/tahoe-light.png" width="330"> | <img src="docs/themes/tahoe-dark.png" width="330"> |
-| **Golden Gate**<br>macOS 27<br>`--theme goldengate` | <img src="docs/themes/goldengate-light.png" width="330"> | <img src="docs/themes/goldengate-dark.png" width="330"> |
 
-*Ta sama scena z `examples/MacApp`, wyrenderowana poleceniem `storyboard-viewer --png … --theme <id> [--appearance dark]`.*
+*The same scene from `examples/MacApp`, rendered with `storyboard-viewer --png … --theme <id> [--appearance dark]`.*
 
-## Funkcje
+## Features
 
-- **Storyboardy i XIB-y.** `.storyboard` (wiele scen) oraz `.xib` (okna, widoki, *File's Owner*, *First Responder*) – macOS i iOS.
-- **Siedem motywów wyglądu** do wyboru w **Ustawieniach** (`Ctrl+,`), z podglądem na żywo:
+- **Storyboards and XIBs.** `.storyboard` (many scenes) and `.xib` (windows, views, *File's Owner*, *First Responder*) – macOS and iOS.
+- **Source linking.** Every outlet, action and segue is matched with the line of code that declares it
+  (Swift, Objective-C, and also Java / Kotlin / C# / Python / C++ methods). The connection tables have **File** and **Line** columns,
+  and a **source viewer** shows the file with all connection lines underlined.
+- **Interactive highlighting.** Hover over an element in the view – or over a line of code, or a row of a connection table – and
+  the element, its connected elements, the arrows between them, the matching source lines and a description of the
+  connections are highlighted. Click a source line to select its element.
+- **Six looks** selectable in **Settings** (`Ctrl+,`), previewed live:
 
-  | Id | Motyw | Cechy |
-  |----|-------|-------|
-  | `tiger` | Aqua – Mac OS X Tiger (10.4) | żelowe kapsułowe przyciski, prążkowane tło okien (pinstripe), błyszczące kulki okna, niebieskie paski w tabelach |
-  | `leopard` | Leopard / Snow Leopard (10.5–10.6) | ujednolicony szary pasek tytułu, żelowe przyciski, gładkie tło |
-  | `lion` | Lion – Mavericks (10.7–10.9) | gradienty zamiast żelu, przyciski z małym promieniem, połyskujące kulki |
-  | `yosemite` | Yosemite – Catalina (10.10–10.15) | płaski design, białe przyciski z cienką ramką, płaskie kulki okna |
-  | `bigsur` | Big Sur – Sequoia (11–15) | zaokrąglone kontrolki z delikatnym cieniem *(domyślny)* |
-  | `tahoe` | Tahoe – Liquid Glass (26) | wysokie, kapsułowe kontrolki „ze szkła", bardzo zaokrąglone okna |
-  | `goldengate` | Golden Gate (27) | dopracowany Liquid Glass: mniej zaokrąglone okna, lepszy kontrast, błyszczące „aquowe" kulki okna |
+  | Id | Look | Traits |
+  |----|------|--------|
+  | `tiger` | Aqua – Mac OS X Tiger (10.4) | gel capsule buttons, pinstriped window background, glossy window lights, blue-striped tables |
+  | `leopard` | Leopard / Snow Leopard (10.5–10.6) | unified gray title bar, gel buttons, smooth background |
+  | `lion` | Lion – Mavericks (10.7–10.9) | flattened gradients instead of gel, small-radius buttons, glossy lights |
+  | `yosemite` | Yosemite – Catalina (10.10–10.15) | flat design: white buttons with a thin border, flat window lights |
+  | `bigsur` | Big Sur – Sequoia (11–15) | rounded controls with a soft shadow *(default)* |
+  | `tahoe` | Tahoe – Liquid Glass (26) | tall capsule-shaped “glass” controls, strongly rounded windows |
 
-- **Tryb jasny i ciemny** dla każdego motywu oraz **8 kolorów akcentu** (niebieski, fioletowy, różowy, czerwony, pomarańczowy,
-  żółty, zielony, grafitowy). Ustawienia są zapamiętywane między uruchomieniami.
-- **Obrazki** z `Assets.xcassets` i luźnych plików; skalowanie jak w Xcode (`proportionallyDown`, `scaleAspectFit` itd.).
-- **Połączenia**: po kliknięciu kontrolki widać jej `outlet`, `outletCollection`, `action` i `segue` (wychodzące i przychodzące).
-  Dwuklik na wierszu skacze do elementu docelowego, także do innej sceny. Na podglądzie cele są zaznaczane zieloną,
-  a źródła fioletową ramką ze strzałką.
-- **Poprawne współrzędne AppKit** (`y` od dołu rodzica) i iOS (od góry).
-- Tryby bez GUI: `--dump` (tekst) i `--png` (render do pliku) – wygodne w skryptach i CI.
+- **Light and dark mode** for every look and **8 accent colors**. Settings are remembered between runs.
+- **Five interface languages**: English (default), Polski, Deutsch, Español, Français – chosen automatically from your
+  system locale or in Settings. Everything is translated: window, dialogs, `--help` and messages.
+- **Images** from `Assets.xcassets` and loose files, scaled like in Xcode (`proportionallyDown`, `scaleAspectFit`, ...).
+- **Correct coordinates**: AppKit (`y` from the bottom of the parent) and iOS (from the top).
+- Headless modes: `--dump` (text, including `[File.swift:line]`) and `--png` (render to a file) – handy in scripts and CI.
 
-![XIB w motywie Golden Gate](docs/xib-goldengate.png)
+![XIB in the Tahoe look](docs/xib-tahoe.png)
 
-*Plik `.xib` (okno preferencji z `examples/`) w motywie Golden Gate.*
+*A `.xib` file (the preferences window from `examples/`) in the Tahoe look.*
 
-## Instalacja
+## The window
 
-Wymagania: Python ≥ 3.9, **tkinter** (okno) i **Pillow ≥ 10.1** (rysowanie).
+```
+┌ Open…  Project…  − 100% +  ☑ Connections  Settings…   Big Sur – Sequoia · Light ──── Images: 1 · Source files: 4 ┐
+├────────────┬──────────────────────────────────┬───────────────────────────────────────────────────────────┤
+│ scene tree │                                  │ [Selected element] [All scene connections]                 │
+│  Scene: …  │      rendered scene              │  Element │ Type │ Property/event │ Target │ File │ Line     │
+│   view     │  (hover = highlight)             │  button  │ action │ touchUpInside │ … :: loginTapped: │ MainViewController.swift │ 16 │
+│    button  │                                  ├───────────────────────────────────────────────────────────┤
+│    …       │                                  │ Source: MainViewController.swift · line 16                 │
+│            │                                  │   7  @IBOutlet weak var loginField: NSTextField!  (underlined) │
+│            │                                  │  16  @IBAction func loginTapped(_ sender: Any) {  (underlined) │
+├────────────┴──────────────────────────────────┴───────────────────────────────────────────────────────────┤
+│ status bar: description of the hovered connection(s) with [File:line]                                      │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Left:** the scene tree (`↔` marks elements with connections).
+- **Middle:** the rendered scene. Orange dashed outlines mark elements that have connections (toggle: *Connections*).
+  Select an element: blue outline, **green** = what it points at, **purple** = who points at it. Hover: **yellow** outlines and
+  arrows between the connected elements.
+- **Right, top:** *Selected element* (details and all of its connections) and *All scene connections*. Both tables have
+  **File** and **Line** columns. Click a row to open its source, double-click to jump to the element.
+- **Right, bottom:** the **source viewer** – line numbers, every line that holds a connection of this document is underlined.
+- **Bottom:** a status bar with a description of whatever you are hovering over.
+
+### Source linking
+
+Choose the project folder with **Project…** (or `--project DIR`). By default the folder is detected: the nearest parent of the
+file that contains an `.xcodeproj`, `.xcworkspace` or `.xcassets`. Source files are indexed (class name → files), then every
+connection is searched in the class that owns it:
+
+| Connection | Searched in | Pattern |
+|------------|-------------|---------|
+| `outlet` / `outletCollection` | class of the *owner* object (`customClass`) | `@IBOutlet … name` (Swift, one line or the attribute on the line above), `IBOutlet … *name;` (Objective-C) |
+| `action` | class of the *target* (`destination` in iOS, `target` in macOS) | `func name`, `- (IBAction)name:`, `def name`, `void name`, `fun name` |
+| `segue` with an `identifier` | class of the nearest view controller | the `"identifier"` string literal |
+
+- Objective-C: the implementation (`.m`) is preferred over the header (`.h`); the header line is kept as a second reference.
+- Properties inherited from system classes (`window`, `delegate` of a text field, …) and relationship segues have no source – they
+  simply show empty cells.
+- Skipped: `Pods`, `Carthage`, `node_modules`, `build`, `DerivedData`, hidden folders, files over 2 MB (at most 40 000 files).
+
+## Installation
+
+Requirements: Python ≥ 3.9, **tkinter** (window) and **Pillow ≥ 10.1** (drawing).
 
 ```bash
 # Debian / Ubuntu
@@ -56,146 +104,189 @@ sudo apt install python3-tk python3-pil fontconfig
 # Fedora:  sudo dnf install python3-tkinter python3-pillow
 # Arch:    sudo pacman -S tk python-pillow
 
-git clone https://github.com/<twoj-login>/storyboard-viewer.git
+git clone https://github.com/<your-login>/storyboard-viewer.git
 cd storyboard-viewer
-pip install .            # albo: pipx install .   /   pip install -e ".[dev]"  (do developmentu)
+pip install .            # or: pipx install .   /   pip install -e ".[dev]"  (development)
 ```
 
-Bez instalacji też zadziała (z katalogu repozytorium): `python3 src/storyboard_viewer Main.storyboard` albo `PYTHONPATH=src python3 -m storyboard_viewer Main.storyboard`.
-
-> **Fonty.** SF Pro nie istnieje na Linuxie, więc program wybiera najbliższy dostępny krój
-> (Inter, Cantarell, Noto Sans, … DejaVu Sans). Im bliżej SF-a, tym wierniejszy wygląd – np. `sudo apt install fonts-inter`.
-
-## Użycie
+Without installing anything, run it from the repository directory:
 
 ```bash
-storyboard-viewer MyApp/Base.lproj/Main.storyboard           # okno
-storyboard-viewer PreferencesWindow.xib                      # XIB też
-storyboard-viewer Main.storyboard --assets ~/Projects/MyApp  # inny katalog z obrazkami
-
-storyboard-viewer --list-themes                              # dostępne motywy
-storyboard-viewer Main.storyboard --dump                     # drzewo widoków i połączenia jako tekst
-storyboard-viewer Main.storyboard --png scena.png --scene 1 --zoom 2 \
-                  --theme tiger --appearance dark --accent graphite
+python3 src/storyboard_viewer Main.storyboard
+# or
+PYTHONPATH=src python3 -m storyboard_viewer Main.storyboard
 ```
 
-| Opcja | Znaczenie |
-|-------|-----------|
-| `--assets DIR` | katalog z obrazkami (domyślnie wykrywany: katalog z `.xcodeproj` / `.xcassets`) |
-| `--dump` | wypisz sceny, widoki i połączenia, bez GUI |
-| `--png PLIK` | wyrenderuj scenę do PNG, bez GUI |
-| `--scene N` | numer sceny dla `--png` (od 0; `.xib` ma jedną scenę) |
-| `--zoom X` | powiększenie dla `--png` |
-| `--theme ID` | motyw dla `--png`: `tiger`, `leopard`, `lion`, `yosemite`, `bigsur` (domyślny), `tahoe`, `goldengate` |
-| `--appearance light\|dark` | tryb jasny/ciemny dla `--png` (`--dark` to skrót) |
-| `--accent NAZWA` | kolor akcentu dla `--png` |
-| `--no-chrome` | bez ramki okna macOS dla `--png` |
-| `--list-themes` | wypisz motywy i zakończ |
+> **Fonts.** SF Pro does not exist on Linux, so the closest available typeface is used
+> (Inter, Cantarell, Noto Sans, … DejaVu Sans). The closer to SF, the more faithful the look – e.g. `sudo apt install fonts-inter`.
 
-### Ustawienia wyglądu
+## Usage
 
-Przycisk **„Ustawienia…”** (albo `Ctrl+,`) otwiera okno, w którym zmienisz – ze skutkiem natychmiastowym –
-motyw, tryb jasny/ciemny, kolor akcentu, ramkę okna (automatycznie / zawsze / nigdy) i pokazywanie ramek połączeń.
-Zapisują się w `~/.config/storyboard-viewer/settings.json` (lub `$XDG_CONFIG_HOME/storyboard-viewer/settings.json`):
+```bash
+storyboard-viewer MyApp/Base.lproj/Main.storyboard             # open the window
+storyboard-viewer PreferencesWindow.xib                        # XIBs too
+storyboard-viewer Main.storyboard --project ~/Projects/MyApp   # another project folder
+
+storyboard-viewer --list-themes                                # the available looks
+storyboard-viewer Main.storyboard --dump                       # view tree + connections as text
+storyboard-viewer Main.storyboard --png scene.png --scene 1 --zoom 2 \
+                  --theme tiger --appearance dark --accent graphite
+storyboard-viewer --lang de Main.storyboard                    # another interface language
+```
+
+| Option | Meaning |
+|--------|---------|
+| `--project DIR` (`--assets`) | folder with source code and images (default: detected from the file location) |
+| `--dump` | print scenes, views and connections as text, no GUI; `[File:line]` marks the source line |
+| `--png FILE` | render a scene to PNG, no GUI |
+| `--scene N` | scene number for `--png` (starting at 0; a `.xib` has a single scene) |
+| `--zoom X` | zoom for `--png` |
+| `--theme ID` | look for `--png`: `tiger`, `leopard`, `lion`, `yosemite`, `bigsur` (default), `tahoe` |
+| `--appearance light\|dark` | light or dark mode for `--png` (`--dark` is a shortcut) |
+| `--accent NAME` | accent color for `--png`: blue, purple, pink, red, orange, yellow, green, graphite |
+| `--no-chrome` | no macOS window frame for `--png` |
+| `--list-themes` | list the looks and exit |
+| `--lang CODE` | interface language: `auto`, `en`, `pl`, `de`, `es`, `fr` |
+
+Example `--dump` output:
+
+```
+Scene: viewController (MainViewController) "My App"
+  viewController (MainViewController) "My App"
+    -> outlet loginField -> textField "jdoe"  [MainViewController.swift:7]
+    -> outlet loginButton -> button "Log In"  [MainViewController.swift:8]
+    view  frame=(0, 0, 760, 460)
+      ...
+      button "Log In"  frame=(650, 416, 96, 32)
+        -> action  -> viewController (MainViewController) "My App"  ::  loginTapped:  [MainViewController.swift:16]
+        -> segue/show identifier=toHome -> viewController (HomeViewController)  [MainViewController.swift:17]
+```
+
+### Settings
+
+The **Settings…** button (or `Ctrl+,`) opens a window where you can change – with an instant effect – the look, light / dark mode,
+accent color, the macOS window frame (automatic / always / never), the connection outlines and the **language**.
+They are stored in `~/.config/storyboard-viewer/settings.json` (or `$XDG_CONFIG_HOME/storyboard-viewer/settings.json`):
 
 ```json
 {
-  "theme": "goldengate",
+  "theme": "tahoe",
   "appearance": "dark",
   "accent": "blue",
   "chrome": null,
   "zoom": 1.0,
-  "show_connections": true
+  "show_connections": true,
+  "language": "auto"
 }
 ```
 
-Uszkodzony plik lub nieznane wartości są ignorowane (wracają domyślne), więc nie da się zepsuć uruchamiania programu.
+A broken file or unknown values are ignored (the defaults are used), so the settings can never stop the program from starting.
+A theme that no longer exists (for example from an older version) falls back to the default look.
 
-## Jak to działa
+### Languages
+
+The interface language is `auto` by default: it follows `LC_ALL` / `LC_MESSAGES` / `LANGUAGE` / `LANG` and falls back to English.
+Available: **English**, **Polski**, **Deutsch**, **Español**, **Français**. Change it in *Settings → Language* (the window is rebuilt
+immediately) or with `--lang`.
+
+To add a language, create `src/storyboard_viewer/locales/<code>.py` with a `STRINGS` dict that has **exactly the same keys** as
+`locales/en.py` and register the code in `LANGUAGES` (`i18n.py`). The test-suite checks that every catalog has the same keys and the
+same `{placeholders}` as the English one.
+
+## How it works
 
 ```
  .storyboard / .xib (XML)
-        │  model.py        parser: sceny → węzły (Node) → połączenia (Conn)
+        │  model.py        parser: scenes → nodes (Node) → connections (Conn)
         ▼
- Storyboard ── ImageIndex (images.py: skan Assets.xcassets)
-        │  renderer.py     układ współrzędnych → kontrolki (d_button, d_tableView …)
-        │  painter.py      prymitywy zależne od motywu: żel, gradient, szkło, kulki okna, pinstripe
-        │  themes.py       7 motywów: metryki + palety jasna/ciemna;  style.py: kolory, akcenty
-        ▼                  (rysunek w 2–3× większej skali, potem LANCZOS = gładkie krawędzie)
-  obraz PNG + „hit-boxy" ──► gui.py (tkinter: drzewo, podgląd, panel połączeń, ustawienia)
-                       └──► cli.py (--png / --dump)
+ Storyboard ── ImageIndex (images.py: scan Assets.xcassets)
+        │  ── SourceIndex (sources.py: class → files, connection → file:line)
+        │  renderer.py     coordinate system → controls (d_button, d_tableView …)
+        │  painter.py      theme-aware primitives: gel, gradient, glass, window lights, pinstripe
+        │  themes.py       6 looks: metrics + light/dark palettes;  style.py: colors and accents
+        ▼                  (drawn at 2–3× scale, then LANCZOS = smooth edges)
+  PNG image + hit boxes ──► gui.py (tkinter: tree, preview, tables, settings) + sourceview.py (code viewer)
+                       └──► cli.py (--png / --dump);  i18n.py + locales/ (translations);  settings.py
 ```
 
-1. **Parser (`model.py`)** czyta XML i buduje drzewo `Node` (każdy element z `id`). W `.storyboard` każda `<scene>` to osobna
-   scena; w `.xib` wszystkie obiekty z `<objects>` tworzą jedną scenę (*File's Owner* i spółka są zwykłymi węzłami z outletami).
-   Komórki (`textFieldCell`, `buttonCell`…) nie są węzłami – ich atrybuty są dostępne przez `Node.attr()`/`Node.text()`.
-2. **Współrzędne.** macOS zapisuje `rect` z początkiem w *lewym dolnym* rogu rodzica, iOS w lewym górnym. Parser przelicza
-   wszystko na układ „od góry", z wyjątkiem dzieci widoków *flipped* (np. `NSTableView`). Okno używa `contentRect`.
-3. **Połączenia.** `outlet` / `outletCollection` (właściwość → obiekt), `action` (zdarzenie → selektor na `destination`
-   w iOS lub `target` w macOS) oraz `segue`. Odwołania są rozwiązywane w obie strony (`Node.out` i `Node.inc`).
-4. **Obrazki.** `ImageIndex` skanuje katalog projektu (do 80 tys. plików, pomija `.git`, `Pods`, `build`…), z `*.imageset`
-   wybiera `@2x` i pomija warianty „dark". Gdy pliku brak, rysowany jest placeholder, a panel szczegółów podpowiada, czego brakuje.
-5. **Motywy.** `Theme` opisuje *styl* (`gel` / `grad` / `flat` / `modern` / `glass`), metryki (wysokość przycisku, promień okna,
-   pasek tytułu, rodzaj kulek okna…) i nadpisania palety. Renderer rysuje każdą kontrolkę przez wspólne prymitywy
-   (`Painter.face`, `check_box`, `traffic_lights`…), więc nowy motyw to wpis w `themes.py` – bez zmian w rysowaniu kontrolek.
+1. **Parser (`model.py`)** reads the XML and builds a tree of `Node`s (every element with an `id`). A `.storyboard` has one scene
+   per `<scene>`; in a `.xib` all objects of `<objects>` form a single scene (*File's Owner* and friends are ordinary nodes with outlets).
+   Cells (`textFieldCell`, `buttonCell` …) are not nodes – their attributes are available through `Node.attr()` / `Node.text()`.
+2. **Coordinates.** macOS stores `rect` with the origin in the *bottom-left* corner of the parent, iOS in the top-left. The parser
+   converts everything to a top-left system, except for children of *flipped* views (e.g. `NSTableView`). A window uses `contentRect`.
+3. **Connections.** `outlet` / `outletCollection` (property → object), `action` (event → selector on `destination` in iOS or
+   `target` in macOS) and `segue`. References are resolved in both directions (`Node.out` and `Node.inc`).
+4. **Sources.** `SourceIndex` maps class names to files and locates each connection (`Conn.refs`, best match in `Conn.src`).
+5. **Images.** `ImageIndex` picks the `@2x` file from `*.imageset` and skips “dark” variants. When a file is missing, a placeholder
+   is drawn and the details panel tells you what is missing.
+6. **Looks.** A `Theme` describes the *style* (`gel` / `grad` / `flat` / `modern` / `glass`), metrics (button height, window
+   radius, title bar, window lights …) and palette overrides. Every control is drawn through shared primitives
+   (`Painter.face`, `check_box`, `traffic_lights` …), so a new look is one entry in `themes.py`.
 
-### Obsługiwane kontrolki
+### Supported controls
 
-| Rodzina | Elementy |
-|---------|----------|
-| Tekst | `textField` / `label` (etykieta i pole z ramką), `searchField`, `datePicker` |
-| Przyciski | push (także domyślny), check, radio, disclosure, help, kwadratowe/inline, przyciski z obrazkiem lub ikoną systemową |
-| Wybór | `popUpButton`, `comboBox`, `segmentedControl`, `tabView`, `slider`, `stepper`, `switch`, `colorWell` |
-| Postęp | `progressIndicator` (pasek, także aquowy z prążkami, i spinner) |
-| Kontenery | `box` (także separator), `scrollView`, `tableView` / `outlineView` z nagłówkiem, `visualEffectView`, `view`, `stackView` |
-| Obrazy | `imageView` (z pliku lub placeholder) |
-| Inne | pozostałe widoki rysowane jako obrysowany placeholder z nazwą typu |
+| Family | Elements |
+|--------|----------|
+| Text | `textField` / `label` (plain label and bezeled field), `searchField`, `datePicker` |
+| Buttons | push (also the default one), check, radio, disclosure, help, square / inline, buttons with an image or system icon |
+| Choice | `popUpButton`, `comboBox`, `segmentedControl`, `tabView`, `slider`, `stepper`, `switch`, `colorWell` |
+| Progress | `progressIndicator` (bar, also the striped Aqua one, and spinner) |
+| Containers | `box` (also a separator), `scrollView`, `tableView` / `outlineView` with a header, `visualEffectView`, `view`, `stackView` |
+| Images | `imageView` (from a file or a placeholder) |
+| Other | any other view is drawn as an outlined placeholder with its type name |
 
-## Ograniczenia
+## Limitations
 
-- **Motywy są przybliżeniami** wyglądu systemów (kształty, proporcje, kolory), nie pikselowymi kopiami. Wzorem dla
-  Tahoe i Golden Gate są publicznie opisane zmiany Liquid Glass (m.in. mniej zaokrąglone okna i szklane kulki okna w macOS 27
-  oraz większe, kapsułowe kontrolki); wygląd Golden Gate może się jeszcze zmieniać wraz z kolejnymi wersjami systemu.
-- **Tryb ciemny w starszych motywach** (Tiger–High Sierra) to wariant „jak by to wyglądało" – tamte systemy go nie miały
-  (pojawił się w macOS 10.14 Mojave).
-- Używane są ramki zapisane w pliku; **Auto Layout nie jest przeliczany**.
-- Brak obrazków wektorowych (PDF/SVG), symboli SF Symbols i nazwanych kolorów z katalogu zasobów (standardowe kolory systemowe działają).
-- Skompilowane `.nib` nie są obsługiwane, tylko źródłowe `.storyboard` i `.xib`.
+- **The looks are approximations** of the real systems (shapes, proportions, colors), not pixel-exact copies. Tahoe follows the
+  publicly described Liquid Glass design (taller capsule controls, strongly rounded windows).
+- **Dark mode in the older looks** (Tiger – High Sierra) is a “what it would look like” variant – those systems had no dark mode
+  (it arrived in macOS 10.14 Mojave).
+- The frames stored in the file are used; **Auto Layout is not solved**.
+- Source linking is text based (regular expressions, no real parsing): unusual declarations, selectors with several arguments in
+  Swift or generated code may not be found.
+- No vector images (PDF / SVG), SF Symbols or named colors from the asset catalog (standard system colors work).
+- Compiled `.nib` files are not supported, only the source `.storyboard` and `.xib`.
 
-## Rozwój
+## Development
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 pytest
-python tools/make_gallery.py      # odśwież screenshoty w docs/
+python tools/make_gallery.py      # refresh the screenshots in docs/
 ```
 
 ```
 src/storyboard_viewer/
-├── cli.py          # argparse, --dump / --png / --theme / uruchomienie GUI
-├── constants.py    # listy znaczników XML, mapowania
-├── fonts.py        # wybór fontu systemowego (fontconfig)
-├── gui.py          # okno tkinter + okno ustawień wyglądu
-├── images.py       # ImageIndex: skan Assets i ładowanie obrazków
-├── model.py        # Node, Conn, Storyboard (parser .storyboard i .xib)
-├── painter.py      # prymitywy rysowania zależne od motywu (Pillow)
-├── renderer.py     # Renderer: układ sceny i kontrolki d_<tag>
-├── settings.py     # Settings: zapis/odczyt ~/.config/storyboard-viewer/settings.json
-├── style.py        # paleta (motyw × tryb × akcent), kolory i fonty z XML
-└── themes.py       # definicje 7 motywów i akcentów
-tests/              # unittest (uruchamiane przez pytest), 100+ testów
-examples/MacApp/    # przykładowy projekt macOS: storyboard, XIB i obrazki
-tools/              # generator galerii
-docs/               # screenshoty do README
+├── cli.py          # argparse, --dump / --png / --theme / --lang, starts the GUI
+├── constants.py    # XML tag lists and mappings
+├── fonts.py        # system font selection (fontconfig)
+├── gui.py          # tkinter window + settings dialog
+├── i18n.py         # t(), language detection and selection
+├── images.py       # ImageIndex: Assets scan and image loading
+├── locales/        # en.py (reference), pl.py, de.py, es.py, fr.py
+├── model.py        # Node, Conn, Storyboard (.storyboard and .xib parser)
+├── painter.py      # theme-aware drawing primitives (Pillow)
+├── renderer.py     # Renderer: scene layout and the d_<tag> controls
+├── settings.py     # Settings: load/save ~/.config/storyboard-viewer/settings.json
+├── sourceview.py   # source code viewer widget (line numbers, underline, hover)
+├── sources.py      # SourceIndex: classes → files, connections → file:line
+├── style.py        # palette (look × mode × accent), colors and fonts from the XML
+└── themes.py       # definitions of the 6 looks and the accents
+tests/              # unittest (run through pytest), 190+ tests
+examples/MacApp/    # sample macOS project: storyboard, XIB, Swift and Objective-C sources, images
+tools/              # screenshot generator
+docs/               # screenshots for the README
 ```
 
-Testy obejmują: parser (współrzędne, połączenia, `.xib` macOS i iOS), kolory/fonty/motywy, ustawienia (zapis, uszkodzone pliki,
-walidacja), indeks obrazków, renderer (rozmiary, hit-boxy, obrazki, **każdy motyw × tryb**, różnice między motywami, pinstripe,
-promienie okien, kulki okna, akcenty), CLI oraz test dymny GUI na atrapach tkintera (okno ustawień, zapis, ponowne wczytanie –
-działa bez ekranu).
-Nowa kontrolka = metoda `d_<tag>(self, n, b)` w `Renderer`; nowy motyw = wpis w `THEMES`.
+The tests cover: the parser (coordinates, connections, macOS and iOS `.xib`), colors / fonts / looks, settings (saving, broken files,
+validation), the image index, **the source index (Swift, Objective-C, other languages, ranking, limits)**, the renderer (sizes, hit
+boxes, images, **every look × mode**, differences between looks, pinstripe, window radii, window lights, accents), the CLI
+(including `--lang`), **translations (identical keys and placeholders in every language)**, and a GUI test on tkinter mocks
+(**File / Line columns, source viewer, hover in all directions**, settings dialog, language switching) that runs without a display.
 
-## Licencja
+A new control is a method `d_<tag>(self, n, b)` in `Renderer`; a new look is an entry in `THEMES`; a new language is a file in `locales/`.
+
+## License
 
 [MIT](LICENSE)

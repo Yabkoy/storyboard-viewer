@@ -1,12 +1,13 @@
-"""Ustawienia wygladu renderu zapisywane w ~/.config/storyboard-viewer/settings.json."""
+"""Appearance and language settings, stored in ~/.config/storyboard-viewer/settings.json."""
 import json
 import os
 from dataclasses import asdict, dataclass
 
+from .i18n import LANGUAGES
 from .themes import ACCENTS, DEFAULT_THEME, theme_ids
 
 APPEARANCES = ("light", "dark")
-CHROME_VALUES = (None, True, False)      # None = automatycznie (okno dla storyboardow macOS)
+CHROME_VALUES = (None, True, False)      # None = automatic (window frame for macOS storyboards)
 
 
 @dataclass
@@ -17,6 +18,7 @@ class Settings:
     chrome: object = None
     zoom: float = 1.0
     show_connections: bool = True
+    language: str = "auto"          # "auto" = detect from the environment
 
     @property
     def dark(self):
@@ -26,7 +28,7 @@ class Settings:
         return is_mac if self.chrome is None else bool(self.chrome)
 
     def validated(self):
-        """Kopia z poprawionymi wartosciami (nieznane/niepoprawne wracaja do domyslnych)."""
+        """A copy with corrected values (unknown or invalid ones fall back to the defaults)."""
         d = Settings()
         out = Settings(
             theme=self.theme if self.theme in theme_ids() else d.theme,
@@ -35,6 +37,7 @@ class Settings:
             chrome=self.chrome if self.chrome in CHROME_VALUES else d.chrome,
             zoom=d.zoom,
             show_connections=bool(self.show_connections),
+            language=self.language if self.language in LANGUAGES or self.language == "auto" else d.language,
         )
         try:
             out.zoom = min(4.0, max(0.25, float(self.zoom)))
@@ -49,7 +52,7 @@ def default_path():
 
 
 def load(path=None):
-    """Wczytuje ustawienia; brak pliku, uszkodzony JSON lub nieznane klucze nie powoduja bledu."""
+    """Load the settings; a missing file, broken JSON or unknown keys never raise."""
     path = path or default_path()
     try:
         with open(path, encoding="utf-8") as f:
@@ -63,7 +66,7 @@ def load(path=None):
 
 
 def save(settings, path=None):
-    """Zapisuje atomowo (plik tymczasowy + rename). Zwraca sciezke."""
+    """Save atomically (temporary file + rename). Returns the path."""
     path = path or default_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"

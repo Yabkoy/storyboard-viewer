@@ -20,6 +20,22 @@ class SettingsTests(unittest.TestCase):
         self.assertIsNone(s.chrome)
         self.assertFalse(s.dark)
 
+    def test_language_defaults_to_auto_and_is_validated(self):
+        self.assertEqual(Settings().language, "auto")
+        self.assertEqual(Settings(language="pl").validated().language, "pl")
+        self.assertEqual(Settings(language="klingon").validated().language, "auto")
+
+    def test_language_roundtrip(self):
+        cfg.save(Settings(language="de"), self.path)
+        self.assertEqual(cfg.load(self.path).language, "de")
+
+    def test_saved_theme_that_no_longer_exists_falls_back(self):
+        os.makedirs(os.path.dirname(self.path))
+        with open(self.path, "w") as f:
+            json.dump({"theme": "goldengate", "appearance": "dark"}, f)
+        loaded = cfg.load(self.path)
+        self.assertEqual((loaded.theme, loaded.appearance), ("bigsur", "dark"))
+
     def test_chrome_resolution(self):
         self.assertTrue(Settings().resolved_chrome(True))
         self.assertFalse(Settings().resolved_chrome(False))

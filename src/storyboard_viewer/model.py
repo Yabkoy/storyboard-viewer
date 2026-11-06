@@ -1,8 +1,9 @@
-"""Model storyboardu: wezly (widoki), polaczenia i parser pliku .storyboard."""
+"""Document model: nodes (views), connections and the parser for .storyboard / .xib files."""
 import os
 import xml.etree.ElementTree as ET
 
 from .constants import CONN_TAGS, FLIPPED, IGNORE
+from .i18n import t
 
 
 class Node:
@@ -11,7 +12,7 @@ class Node:
         self.children, self.out, self.inc = [], [], []
         self.id = el.get("id") or el.get("sceneID")
         self.iid = None
-        self.custom_title = None
+        self.custom_title = None      # (translation key, name) for scene nodes
         self._cell = None
         self.frame = None
         self.abs = (0.0, 0.0)
@@ -28,7 +29,7 @@ class Node:
                 if is_win:
                     x = y = 0.0
                 elif mac and pch > 0 and parent.tag not in FLIPPED:
-                    y = pch - y - h          # AppKit: poczatek ukladu w lewym dolnym rogu
+                    y = pch - y - h          # AppKit: the origin is the bottom-left corner
                 self.frame = (x, y, w, h)
                 self.abs = (base[0] + x, base[1] + y)
                 self.cont_h = h
@@ -84,14 +85,15 @@ class Node:
 
     def title(self):
         if self.custom_title:
-            return self.custom_title
+            key, name = self.custom_title
+            return t(key, name=name)
         e = self.el
         s = e.tag
         if e.get("customClass"):
             s += " (%s)" % e.get("customClass")
-        t = self.text() or e.get("userLabel") or ""
-        if t:
-            s += ' "%s"' % t.replace("\n", " ")[:40]
+        label = self.text() or e.get("userLabel") or ""
+        if label:
+            s += ' "%s"' % label.replace("\n", " ")[:40]
         return s
 
 
@@ -101,6 +103,12 @@ class Conn:
         # iOS: destination=, macOS (action): target=
         self.dest_id = el.get("destination") or el.get("target")
         self.dest = None
+        self.refs = []                # SourceRef list, filled by SourceIndex.attach()
+
+    @property
+    def src(self):
+        """The best source reference (file + line) or None."""
+        return self.refs[0] if self.refs else None
 
     def type_name(self):
         return "segue/" + (self.el.get("kind") or "?") if self.kind == "segue" else self.kind
@@ -137,13 +145,13 @@ class Storyboard:
                     self.res[im.get("name")] = im.attrib
         scenes_el = root.find("scenes")
         objects_el = root.find("objects")
-        # .xib nie ma <scenes>: wszystkie obiekty najwyzszego poziomu tworza jedna "scene"
+        # a .xib has no <scenes>: all top-level objects form a single "scene"
         self.kind = "xib" if (scenes_el is None and objects_el is not None) else "storyboard"
         if self.kind == "xib":
             sn = Node(objects_el, None, None, self.is_mac)
             sn.id = "__xib__"
             sn.scene = sn
-            sn.custom_title = "XIB: " + os.path.basename(path)
+            sn.custom_title = ("xib.title", os.path.basename(path))
             self.scenes.append(sn)
             self.nodes[sn.id] = sn
             self._walk(objects_el, sn, sn)
@@ -156,7 +164,7 @@ class Storyboard:
             self.nodes[sn.id] = sn
             self._walk(sc, sn, sn)
             first = next((c for c in sn.children if c.tag != "placeholder"), None)
-            sn.custom_title = "Scena: " + (first.title() if first else "?")
+            sn.custom_title = ("scene.title", first.title() if first else "?")
         for n in list(self.nodes.values()):
             cs = n.el.find("connections")
             if cs is None:

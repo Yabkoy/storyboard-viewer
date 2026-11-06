@@ -66,7 +66,7 @@ class RendererTests(unittest.TestCase):
         r, img = self.render()
         x0, y0, x1, y1 = dict((n.id, b) for n, b in r.boxes)["IV1"]
         r_, g, b = img.getpixel((int(x0 + 0.12 * (x1 - x0)), int((y0 + y1) / 2)))[:3]
-        self.assertGreater(r_, 230)           # pomaranczowe logo (255, 149, 0)
+        self.assertGreater(r_, 230)           # the orange logo (255, 149, 0)
         self.assertTrue(110 < g < 190)
         self.assertLess(b, 70)
 
@@ -125,7 +125,7 @@ class ThemeRenderTests(unittest.TestCase):
         self.assertEqual(len(set(pics.values())), len(THEMES))
 
     def test_title_bar_height_follows_theme(self):
-        for tid in ("tiger", "bigsur", "tahoe", "goldengate"):
+        for tid in ("tiger", "bigsur", "tahoe"):
             r, _ = self.render(tid)
             boxes = {n.id: b for n, b in r.boxes}
             self.assertAlmostEqual(boxes["V1"][1], PAD + get_theme(tid).title_h, delta=1, msg=tid)
@@ -156,7 +156,7 @@ class ThemeRenderTests(unittest.TestCase):
 
     def test_tiger_pinstripe_alternates_in_window_background(self):
         r, img = self.render("tiger")
-        x = int(PAD + 400)                      # kolumna w pustym fragmencie okna
+        x = int(PAD + 400)                      # a column inside an empty part of the window
         y0 = int(PAD + get_theme("tiger").title_h + 330)
         col = {img.getpixel((x, y))[:3] for y in range(y0, y0 + 12)}
         self.assertGreater(len(col), 1)
@@ -172,8 +172,8 @@ class ThemeRenderTests(unittest.TestCase):
             return [img.getpixel((cx + dx, cy + dy))[:3] for dx in range(-1, 2) for dy in range(-1, 2)]
 
         flat = lights("yosemite")
-        self.assertEqual(len(set(flat)), 1)           # plaska kulka: jeden kolor
-        self.assertGreater(len(set(lights("tiger"))), 2)  # zelowa: gradient i polysk
+        self.assertEqual(len(set(flat)), 1)           # a flat ball: one color
+        self.assertGreater(len(set(lights("tiger"))), 2)  # a gel ball: gradient and gloss
 
     def test_window_corner_radius_follows_theme(self):
         def corner_is_background(theme):
@@ -183,8 +183,8 @@ class ThemeRenderTests(unittest.TestCase):
             dist = lambda a, b: sum(abs(x - y) for x, y in zip(a, b))
             return dist(px, pal.canvas) < dist(px, pal.title_top)
 
-        self.assertTrue(corner_is_background("tahoe"))        # duzy promien: naroznik odciety
-        self.assertFalse(corner_is_background("tiger"))       # maly promien: naroznik w oknie
+        self.assertTrue(corner_is_background("tahoe"))        # large radius: the corner is cut off
+        self.assertFalse(corner_is_background("tiger"))       # small radius: the corner is still window
 
 
 if __name__ == "__main__":

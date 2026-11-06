@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generuje screenshoty do README: kazdy motyw w trybie jasnym i ciemnym (docs/themes/*.png).
+"""Generate the README screenshots: every theme in light and dark mode (docs/themes/*.png).
 
-Uzycie (z katalogu glownego repozytorium):  python tools/make_gallery.py
+Usage (from the repository root):  python tools/make_gallery.py
 """
 import os
 import sys
@@ -32,8 +32,8 @@ def main():
             Renderer(sb, idx, 1.0, dark, theme=t.id).render(sb.scenes[1]).save(
                 os.path.join(out, "%s-%s.png" % (t.id, tag)), optimize=True)
         print("ok", t.id)
-    Renderer(xib, idx, 1.0, False, theme="goldengate").render(xib.scenes[0]).save(
-        os.path.join(ROOT, "docs", "xib-goldengate.png"), optimize=True)
+    Renderer(xib, idx, 1.0, False, theme="tahoe").render(xib.scenes[0]).save(
+        os.path.join(ROOT, "docs", "xib-tahoe.png"), optimize=True)
 
 
 if __name__ == "__main__":

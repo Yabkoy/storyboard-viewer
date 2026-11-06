@@ -8,8 +8,8 @@
 <view contentMode="scaleToFill" id="V7">
 <rect key="frame" x="0.0" y="0.0" width="320" height="80"/>
 <subviews>
-<label opaque="NO" text="Imię i nazwisko" id="L7"><rect key="frame" x="16" y="12" width="288" height="21"/></label>
-<button id="B7"><rect key="frame" x="16" y="44" width="120" height="30"/><state key="normal" title="Edytuj"/>
+<label opaque="NO" text="Full name" id="L7"><rect key="frame" x="16" y="12" width="288" height="21"/></label>
+<button id="B7"><rect key="frame" x="16" y="44" width="120" height="30"/><state key="normal" title="Edit"/>
 <connections><action selector="editTapped:" destination="-1" eventType="touchUpInside" id="a7"/></connections></button>
 </subviews>
 <color key="backgroundColor" white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>

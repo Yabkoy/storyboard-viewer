@@ -6,9 +6,9 @@ import sys
 import tempfile
 import unittest
 
-from storyboard_viewer import __version__
+from storyboard_viewer import __version__, i18n
 from storyboard_viewer.cli import main
-from support import MAC, ROOT, needs_pil
+from support import MAC, ROOT, english, needs_pil
 
 
 def run(*argv):
@@ -19,6 +19,9 @@ def run(*argv):
 
 
 class CliTests(unittest.TestCase):
+    def setUp(self):
+        english(self)
+
     def test_dump(self):
         code, out = run("--dump", MAC)
         self.assertEqual(code, 0)
@@ -42,7 +45,7 @@ class CliTests(unittest.TestCase):
             png = os.path.join(t, "o.png")
             code, out = run("--png", png, MAC, "--scene", "1", "--dark")
             self.assertEqual(code, 0)
-            self.assertIn("zapisano", out)
+            self.assertIn("saved", out)
             with Image.open(png) as im:
                 self.assertEqual(im.size, (820, 548))
             run("--png", png, MAC, "--scene", "1", "--no-chrome")
@@ -54,29 +57,30 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             png = os.path.join(t, "o.png")
             with self.assertRaises(SystemExit):
-                run("--png", png)                      # brak pliku
+                run("--png", png)                      # no file given
             with self.assertRaises(SystemExit):
-                run("--png", png, MAC, "--scene", "9")  # nie ma takiej sceny
+                run("--png", png, MAC, "--scene", "9")  # no such scene
 
     def test_list_themes(self):
         code, out = run("--list-themes")
         self.assertEqual(code, 0)
-        for tid in ("tiger", "leopard", "lion", "yosemite", "bigsur", "tahoe", "goldengate"):
+        for tid in ("tiger", "leopard", "lion", "yosemite", "bigsur", "tahoe"):
             self.assertIn(tid, out)
-        self.assertIn("Golden Gate", out)
+        self.assertNotIn("goldengate", out)
+        self.assertIn("Liquid Glass", out)
 
     @needs_pil
     def test_theme_appearance_and_accent_flags(self):
         from PIL import Image
         with tempfile.TemporaryDirectory() as t:
             sizes = {}
-            for theme in ("tiger", "goldengate"):
+            for theme in ("tiger", "tahoe"):
                 png = os.path.join(t, theme + ".png")
                 run("--png", png, MAC, "--scene", "1", "--theme", theme, "--appearance", "dark", "--accent", "green")
                 with Image.open(png) as im:
                     sizes[theme] = im.size
             self.assertEqual(sizes["tiger"][1], 460 + 22 + 60)
-            self.assertEqual(sizes["goldengate"][1], 460 + 32 + 60)
+            self.assertEqual(sizes["tahoe"][1], 460 + 34 + 60)
             a, b = os.path.join(t, "a.png"), os.path.join(t, "b.png")
             run("--png", a, MAC, "--scene", "1", "--dark")
             run("--png", b, MAC, "--scene", "1", "--appearance", "dark")
@@ -93,6 +97,47 @@ class CliTests(unittest.TestCase):
     def test_invalid_accent_is_rejected_by_argparse(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             main(["--png", "x.png", MAC, "--accent", "neon"])
+
+    def test_removed_theme_is_rejected(self):
+        with self.assertRaises(SystemExit) as cm:
+            run("--png", "x.png", MAC, "--theme", "goldengate")
+        self.assertIn("goldengate", str(cm.exception))
+
+    def test_dump_shows_source_file_and_line(self):
+        code, out = run("--dump", MAC)
+        swift = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(MAC))), "MacApp", "MainViewController.swift")
+        with open(swift, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        outlet = next(i for i, l in enumerate(lines, 1) if "@IBOutlet weak var loginField" in l)
+        action = next(i for i, l in enumerate(lines, 1) if "func loginTapped" in l)
+        self.assertIn("outlet loginField -> textField \"jdoe\"  [MainViewController.swift:%d]" % outlet, out)
+        self.assertIn("loginTapped:  [MainViewController.swift:%d]" % action, out)
+
+    def test_project_option_points_to_another_folder(self):
+        with tempfile.TemporaryDirectory() as t:
+            code, out = run("--dump", MAC, "--project", t)          # an empty folder: nothing to link
+            self.assertNotIn("MainViewController.swift", out)
+
+    def test_language_option_translates_output(self):
+        _, out = run("--list-themes", "--lang", "pl")
+        self.assertIn("Zaokrąglone kontrolki", out)
+        _, out = run("--dump", MAC, "--lang", "de")
+        self.assertIn("Szene:", out)
+        i18n.set_language("en")
+        _, out = run("--dump", MAC, "--lang", "en")
+        self.assertIn("Scene:", out)
+
+    def test_help_is_translated(self):
+        for lang, word in (("en", "Preview"), ("pl", "Podgląd"), ("de", "Vorschau"), ("es", "Vista previa"), ("fr", "Aperçu")):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+                main(["--help", "--lang", lang])
+            self.assertIn(word, out.getvalue(), lang)
+
+    def test_error_messages_are_translated(self):
+        with self.assertRaises(SystemExit) as cm:
+            run("--dump", "--lang", "pl")
+        self.assertIn("Podaj plik", str(cm.exception))
 
     def test_xib_dump(self):
         xib = os.path.join(os.path.dirname(MAC), "PreferencesWindow.xib")

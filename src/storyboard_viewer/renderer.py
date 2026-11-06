@@ -1,4 +1,4 @@
-"""Renderer scen w stylu macOS (Pillow, supersampling dla anty-aliasingu)."""
+"""Scene renderer in a macOS look (Pillow; supersampling gives smooth edges)."""
 import base64
 import math
 
@@ -29,7 +29,7 @@ class Renderer(Painter):
         self.TITLE = self.th.title_h
         self.boxes = []
 
-    # ---- narzedzia
+    # ---- helpers
 
     def col(self, n, key, default=None):
         for src in (n.el, n.cell()):
@@ -64,7 +64,7 @@ class Renderer(Painter):
             else:
                 self.d.text((x0, y), ln, font=f, fill=color, anchor="lm")
 
-    # ---- obrazki / glify
+    # ---- images / glyphs
 
     def paste_image(self, name, b, mode):
         res = self.images.load(name)
@@ -94,7 +94,7 @@ class Renderer(Painter):
         tw, th = max(1, int(tw)), max(1, int(th))
         rs = im.resize((tw, th), Image.LANCZOS)
         px, py = x0 + (w - tw) // 2, y0 + (h - th) // 2
-        # przytnij do ramki
+        # clip to the frame
         cx0, cy0 = max(0, x0 - px), max(0, y0 - py)
         cx1, cy1 = min(tw, x1 - px), min(th, y1 - py)
         if cx1 <= cx0 or cy1 <= cy0:
@@ -114,7 +114,7 @@ class Renderer(Painter):
             return {"scaleToFill": "fill", "scaleAspectFit": "fit", "scaleAspectFill": "cover"}.get(cm, "none")
         return "down" if mac else "fill"
 
-    # ---- glowna procedura
+    # ---- main procedure
     def render(self, scene):
         k, pal = self.k, self.pal
         roots = []
@@ -220,7 +220,7 @@ class Renderer(Painter):
         else:
             self.d_generic(n, b)
 
-    # ---- elementy
+    # ---- elements
     def d_view(self, n, b):
         c = self.col(n, "backgroundColor") or self.col(n, "fillColor")
         if c and c[3] > 0:
@@ -296,7 +296,7 @@ class Renderer(Painter):
             self.face((cx - r, cy - r, cx + r, cy + r), r)
             self.text_at((cx, cy), "?", 12, pal.text, anchor="mm")
             return
-        if cell is None:  # iOS: tekstowy przycisk systemowy
+        if cell is None:  # iOS: plain system text button
             col = self.col(n, "titleColor") or pal.accent
             st = n.el.find("state[@key='normal']")
             if st is not None:
@@ -332,7 +332,7 @@ class Renderer(Painter):
                 vh = min(h, 16 * k)
                 vb = (b[0], cy - vh / 2, b[2], cy + vh / 2)
                 rad = vh / 2
-            else:  # kwadratowe
+            else:  # square styles
                 vb = b
                 rad = 3.5 * k
             self.face(vb, rad, accent=default)
@@ -679,7 +679,7 @@ class Renderer(Painter):
         w, h = b[2] - b[0], b[3] - b[1]
         if name and self.paste_image(name, b, self.img_mode(n, self.sb.is_mac)):
             return
-        # brak pliku / brak obrazka -> placeholder jak w Interface Builderze
+        # no file / no image -> a placeholder like in Interface Builder
         self.rr(b, 4 * k, fill=pal.text2[:3] + (28,), outline=pal.text2[:3] + (90,))
         self.picture_glyph(b, pal.text2[:3] + (170,))
         if name and w > 60 * k and h > 30 * k:
