@@ -100,6 +100,22 @@ THEMES = [
                     ctrl_border="#48484c", field="#1c1c1e", alt="#262628", canvas="#1a1a1c")),
 ]
 
+# Menu bar and drop-down metrics per look (points). ``bar_style``/``panel`` pick the way they are painted.
+MENU_METRICS = {
+    "tiger":    dict(bar_h=22, bar_style="aqua",   radius=0,  inset=0, item_h=19, sel_radius=0,  panel="aqua"),
+    "leopard":  dict(bar_h=22, bar_style="aqua",   radius=0,  inset=0, item_h=19, sel_radius=0,  panel="aqua"),
+    "lion":     dict(bar_h=22, bar_style="lion",   radius=4,  inset=0, item_h=19, sel_radius=0,  panel="aqua"),
+    "yosemite": dict(bar_h=22, bar_style="flat",   radius=5,  inset=0, item_h=20, sel_radius=0,  panel="flat"),
+    "bigsur":   dict(bar_h=24, bar_style="modern", radius=10, inset=5, item_h=22, sel_radius=4,  panel="modern"),
+    "tahoe":    dict(bar_h=26, bar_style="glass",  radius=18, inset=8, item_h=26, sel_radius=13, panel="glass"),
+}
+
+
+def menu_metrics(theme):
+    """Menu bar / drop-down metrics of a theme (id or Theme)."""
+    return dict(MENU_METRICS[get_theme(theme).id])
+
+
 DEFAULT_THEME = "bigsur"
 _BY_ID = {t.id: t for t in THEMES}
 

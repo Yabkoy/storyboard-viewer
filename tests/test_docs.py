@@ -54,6 +54,18 @@ class ReadmeTests(unittest.TestCase):
             for mode in ("light", "dark"):
                 self.assertTrue(os.path.exists(os.path.join(ROOT, "docs", "themes", "%s-%s.png" % (tid, mode))), (tid, mode))
 
+    def test_every_theme_has_a_menu_screenshot(self):
+        for tid in theme_ids():
+            self.assertTrue(os.path.exists(os.path.join(ROOT, "docs", "menus", "%s-light.png" % tid)), tid)
+        for name in ("bigsur-cascade.png", "tahoe-dark.png"):
+            self.assertTrue(os.path.exists(os.path.join(ROOT, "docs", "menus", name)), name)
+
+    def test_menu_bar_is_documented_in_both_readmes(self):
+        for name in ("README.md", "README.pl.md"):
+            text = read(name)
+            self.assertIn("--open-menu", text, name)
+            self.assertIn("MainMenu.xib", text, name)
+
     def test_documented_options_exist_in_the_cli(self):
         from storyboard_viewer.cli import build_parser
         help_text = build_parser().format_help()

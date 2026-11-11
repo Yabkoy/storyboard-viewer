@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0
+- **Menu bar preview**: the main menu of a storyboard (*Application* scene) or of `MainMenu.xib` is drawn with the Apple logo, bold
+  application name, titles and the open drop-down menu (separators, state marks, disabled items, key equivalents, cascading
+  submenus) in every look and in light / dark mode. Stand-alone (context) menus are drawn as drop-downs.
+- Selecting a menu or a menu item (tree or click) opens the menu; `--open-menu NAME` does the same for `--png`.
+- Menu items take part in source linking, the File / Line columns, hover highlighting and `--dump` (`[Cmd+Q]`, `(separator)`).
+- Examples: an *Application* scene, `MainMenu.xib` and `AppDelegate.swift` with the menu actions.
+- New modules `menus.py` and `menubar.py`; the empty-scene message no longer mentions menus.
+
 ## 1.2.0
 - **Source linking**: every outlet, action and segue is matched with the file and line that declares it (Swift, Objective-C,
   Java, Kotlin, C#, Python, C++). New `sources.py`, `--project` (alias `--assets`), `[File:line]` in `--dump`.

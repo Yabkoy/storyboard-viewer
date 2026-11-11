@@ -187,5 +187,146 @@ class ThemeRenderTests(unittest.TestCase):
         self.assertFalse(corner_is_background("tiger"))       # small radius: the corner is still window
 
 
+@needs_pil
+class MenuRenderTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.sb = Storyboard(MAC)
+        cls.scene = cls.sb.scenes[3]
+        cls.images = ImageIndex()
+
+    def item(self, title):
+        return next(n for n in self.sb.nodes.values() if n.tag == "menuItem" and n.el.get("title") == title)
+
+    def render(self, theme="bigsur", dark=False, focus=None, **kw):
+        r = Renderer(self.sb, self.images, dark=dark, theme=theme, **kw)
+        return r, r.render(self.scene, focus=focus)
+
+    def titles(self, r):
+        return [n.el.get("title") for n, _ in r.boxes if n.tag == "menuItem"]
+
+    def test_a_scene_with_only_a_menu_is_drawn(self):
+        r, img = self.render()
+        self.assertIsNotNone(img)
+        self.assertGreaterEqual(img.width, 640 + 2 * PAD)
+
+    def test_menu_bar_titles_and_the_first_menu_are_drawn_by_default(self):
+        r, _ = self.render()
+        titles = self.titles(r)
+        self.assertEqual(titles[:6], ["My App", "File", "Edit", "View", "Window", "Help"])
+        self.assertIn("Quit My App", titles)                 # the application menu is open
+        self.assertNotIn("Save…", titles)
+        self.assertIn("menu", {n.tag for n, _ in r.boxes})
+
+    def test_focus_decides_which_menu_is_open(self):
+        for menu, shown, hidden in (("File", "Save…", "Quit My App"), ("Edit", "Paste", "Save…"), ("View", "Show Toolbar", "Paste")):
+            r, _ = self.render(focus=self.item(menu))
+            titles = self.titles(r)
+            self.assertIn(shown, titles, menu)
+            self.assertNotIn(hidden, titles, menu)
+
+    def test_focus_on_a_nested_item_opens_the_cascade(self):
+        r, _ = self.render(focus=self.item("SVG"))
+        titles = self.titles(r)
+        for expected in ("Export As", "PNG Image", "More Formats", "SVG", "WebP"):
+            self.assertIn(expected, titles)
+        boxes = {n.el.get("title"): b for n, b in r.boxes if n.tag == "menuItem"}
+        self.assertGreater(boxes["PNG Image"][0], boxes["Export As"][0])         # each level is further right
+        self.assertGreater(boxes["SVG"][0], boxes["PNG Image"][0])
+
+    def test_focus_from_another_scene_is_ignored(self):
+        r, img = self.render(focus=self.sb.nodes["B1"])
+        self.assertIn("Quit My App", self.titles(r))
+
+    def test_dropdown_is_aligned_with_its_title(self):
+        r, _ = self.render(focus=self.item("File"))
+        boxes = {n.el.get("title"): b for n, b in r.boxes if n.tag == "menuItem"}
+        inset = 5                                                                 # Big Sur item inset
+        self.assertAlmostEqual(boxes["New"][0] - inset, boxes["File"][0], delta=2)
+        self.assertGreater(boxes["New"][1], boxes["File"][3])                     # the panel starts below the bar
+
+    def test_selected_item_is_painted_with_the_accent_color(self):
+        r, img = self.render(focus=self.item("Save…"))
+        x0, y0, x1, y1 = next(b for n, b in r.boxes if n is self.item("Save…"))
+        px = img.getpixel((int(x0 + 4), int((y0 + y1) / 2)))[:3]
+        self.assertGreater(px[2], px[0] + 80)                                     # blue
+        other = next(b for n, b in r.boxes if n is self.item("New"))
+        self.assertLess(img.getpixel((int(other[0] + 4), int((other[1] + other[3]) / 2)))[2] - img.getpixel((int(other[0] + 4), int((other[1] + other[3]) / 2)))[0], 40)
+
+    def test_accent_color_is_used_for_the_selection(self):
+        r, img = self.render(focus=self.item("Save…"), accent="green")
+        x0, y0, x1, y1 = next(b for n, b in r.boxes if n is self.item("Save…"))
+        px = img.getpixel((int(x0 + 4), int((y0 + y1) / 2)))[:3]
+        self.assertGreater(px[1], px[2] + 30)
+
+    def test_every_theme_and_mode_renders_the_menu(self):
+        sizes = {}
+        for t in THEMES:
+            for dark in (False, True):
+                with self.subTest(theme=t.id, dark=dark):
+                    r, img = self.render(t.id, dark, focus=self.item("File"))
+                    self.assertIsNotNone(img)
+                    self.assertIn("Save…", self.titles(r))
+                    sizes[(t.id, dark)] = img.size
+        self.assertEqual(sizes[("tahoe", False)], sizes[("tahoe", True)])
+
+    def test_looks_differ(self):
+        pics = {t.id: self.render(t.id, focus=self.item("Edit"))[1].tobytes() for t in THEMES}
+        self.assertEqual(len(set(pics.values())), len(THEMES))
+        self.assertNotEqual(self.render("bigsur")[1].tobytes(), self.render("bigsur", True)[1].tobytes())
+
+    def test_bar_height_follows_the_theme(self):
+        for tid, height in (("tiger", 22), ("bigsur", 24), ("tahoe", 26)):
+            r, _ = self.render(tid)
+            bar = next(b for n, b in r.boxes if n.tag == "menu")
+            self.assertAlmostEqual(bar[3] - bar[1], height, delta=1, msg=tid)
+
+    def test_zoom_scales_the_menu(self):
+        _, one = self.render()
+        _, two = self.render(zoom=2.0)
+        self.assertEqual(two.size, (2 * one.width, 2 * one.height))
+
+    def test_layout_geometry(self):
+        r = Renderer(self.sb, self.images, theme="bigsur")
+        lay = r.menu_layout(self.scene and __import__("storyboard_viewer.menus", fromlist=["x"]).main_menus(self.scene)[0], self.item("SVG"))
+        self.assertEqual(len(lay["panels"]), 3)
+        self.assertEqual(len(lay["titles"]), 6)
+        self.assertIn(id(self.item("SVG")), lay["hot"])
+        self.assertIn(id(self.item("File")), lay["hot"])
+        self.assertGreaterEqual(lay["w"], 640)
+        for a, b in zip(lay["panels"], lay["panels"][1:]):
+            self.assertGreater(b["x0"], a["x0"])
+
+    def test_text_measuring_and_shortcut_labels(self):
+        r = Renderer(self.sb, self.images)
+        self.assertEqual(r.measure(""), 0.0)
+        self.assertGreater(r.measure("Hello"), 0)
+        self.assertGreaterEqual(r.measure("Hello", bold=True), r.measure("Hello"))
+        item = self.item("Redo")
+        r.has_glyph = lambda ch, pt=13: True
+        self.assertEqual(r.shortcut_label(item), "⇧⌘Z")
+        r.has_glyph = lambda ch, pt=13: False
+        self.assertEqual(r.shortcut_label(item), "Shift+Cmd+Z")
+        self.assertEqual(r.shortcut_label(self.item("About My App")), "")
+
+    def test_glyph_detection_tells_missing_symbols_from_letters(self):
+        r = Renderer(self.sb, self.images)
+        self.assertTrue(r.has_glyph("A"))
+        self.assertFalse(r.has_glyph("\uffff"))
+
+    def test_stand_alone_menu_is_drawn_without_a_bar(self):
+        import tempfile
+        xib = ('<document type="com.apple.InterfaceBuilder3.Cocoa.XIB"><objects><menu title="Context" id="ctx"><items>'
+               '<menuItem title="Copy" keyEquivalent="c" id="i1"/><menuItem isSeparatorItem="YES" id="i2"/>'
+               '<menuItem title="Paste" keyEquivalent="v" id="i3"/></items></menu></objects></document>')
+        with tempfile.NamedTemporaryFile("w", suffix=".xib", delete=False) as f:
+            f.write(xib)
+        sb = Storyboard(f.name)
+        r = Renderer(sb, ImageIndex())
+        img = r.render(sb.scenes[0])
+        self.assertIsNotNone(img)
+        self.assertEqual([n.el.get("title") for n, _ in r.boxes], ["Copy", "Paste"])
+
+
 if __name__ == "__main__":
     unittest.main()

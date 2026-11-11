@@ -40,6 +40,10 @@ reacts to the mouse. Built for porting macOS / iOS apps to Linux, where Interfac
   | `bigsur` | Big Sur – Sequoia (11–15) | rounded controls with a soft shadow *(default)* |
   | `tahoe` | Tahoe – Liquid Glass (26) | tall capsule-shaped “glass” controls, strongly rounded windows |
 
+- **Menu bar preview.** The system menu bar from a `.storyboard` (the *Application* scene) or from `MainMenu.xib` is drawn like on a
+  Mac – Apple logo, the application name in bold, the menu titles – together with the open drop-down menu: separators, ✓ / – state
+  marks, disabled items, key equivalents (⇧⌘Z), cascading submenus. Select a menu or an item in the tree – or click a title in the
+  preview – to open it. Menu items take part in source linking and hover highlighting like any other control.
 - **Light and dark mode** for every look and **8 accent colors**. Settings are remembered between runs.
 - **Five interface languages**: English (default), Polski, Deutsch, Español, Français – chosen automatically from your
   system locale or in Settings. Everything is translated: window, dialogs, `--help` and messages.
@@ -50,6 +54,36 @@ reacts to the mouse. Built for porting macOS / iOS apps to Linux, where Interfac
 ![XIB in the Tahoe look](docs/xib-tahoe.png)
 
 *A `.xib` file (the preferences window from `examples/`) in the Tahoe look.*
+
+## Menu bar
+
+Scenes that contain a main menu (`<menu systemMenu="main">` – in a storyboard it is the *Application* scene, in a xib usually
+`MainMenu.xib`) are drawn as a little desktop with the **menu bar** and the **open menu**. Stand-alone menus (for example a context
+menu defined in a `.xib`) are drawn as drop-downs.
+
+| Tiger | Lion | Big Sur |
+|:-:|:-:|:-:|
+| <img src="docs/menus/tiger-light.png" width="330"> | <img src="docs/menus/lion-light.png" width="330"> | <img src="docs/menus/bigsur-light.png" width="330"> |
+| **Leopard** | **Yosemite** | **Tahoe** |
+| <img src="docs/menus/leopard-light.png" width="330"> | <img src="docs/menus/yosemite-light.png" width="330"> | <img src="docs/menus/tahoe-light.png" width="330"> |
+
+| Cascading submenus (Big Sur) | Dark mode (Tahoe) |
+|:-:|:-:|
+| <img src="docs/menus/bigsur-cascade.png" width="400"> | <img src="docs/menus/tahoe-dark.png" width="400"> |
+
+- **Opening a menu:** select a menu or a menu item in the scene tree (or click a title in the preview). Selecting an item of a
+  submenu opens the whole cascade down to it; the selected item is highlighted. Without a selection the application menu is open.
+  From the command line use `--open-menu NAME` (for example `--open-menu File`, or the title of any nested item).
+- **What is drawn:** the Apple logo, the application name in bold, titles, drop-down panels with separators, ✓ / – state marks,
+  disabled items (`enabled="NO"`), key equivalents (`⌘N`, `⇧⌘Z`, `⌥⌘H`, `⌃⌘F`) and arrows for submenus. Hidden and
+  alternate items are skipped.
+- **Look:** every look has its own bar and panel – an Aqua gradient bar with blue selection (Tiger, Leopard), a gray one (Lion),
+  a flat translucent bar (Yosemite), rounded translucent panels with an inset accent selection (Big Sur) and a glass bar with
+  capsule selection (Tahoe), in light and dark mode.
+- **Connections:** menu items with an action (`<action selector=… target=…>`) get the orange outline, the hover highlighting and
+  the **File / Line** of the method just like buttons do – for example `Preferences…` → `AppDelegate.swift:showPreferences`.
+  Items that send an action to the *First Responder* (`terminate:`, `copy:` …) have no source, as the method is provided by AppKit.
+- The tree shows `menuItem "Quit My App" [Cmd+Q]` and `menuItem (separator)`; `--dump` prints the same.
 
 ## The window
 
@@ -145,6 +179,7 @@ storyboard-viewer --lang de Main.storyboard                    # another interfa
 | `--appearance light\|dark` | light or dark mode for `--png` (`--dark` is a shortcut) |
 | `--accent NAME` | accent color for `--png`: blue, purple, pink, red, orange, yellow, green, graphite |
 | `--no-chrome` | no macOS window frame for `--png` |
+| `--open-menu NAME` | menu or menu item to show open for `--png` (for example `File`) |
 | `--list-themes` | list the looks and exit |
 | `--lang CODE` | interface language: `auto`, `en`, `pl`, `de`, `es`, `fr` |
 
@@ -202,6 +237,7 @@ same `{placeholders}` as the English one.
  Storyboard ── ImageIndex (images.py: scan Assets.xcassets)
         │  ── SourceIndex (sources.py: class → files, connection → file:line)
         │  renderer.py     coordinate system → controls (d_button, d_tableView …)
+        │  menus.py / menubar.py   menu structure, shortcuts → menu bar and drop-downs
         │  painter.py      theme-aware primitives: gel, gradient, glass, window lights, pinstripe
         │  themes.py       6 looks: metrics + light/dark palettes;  style.py: colors and accents
         ▼                  (drawn at 2–3× scale, then LANCZOS = smooth edges)
@@ -233,6 +269,7 @@ same `{placeholders}` as the English one.
 | Progress | `progressIndicator` (bar, also the striped Aqua one, and spinner) |
 | Containers | `box` (also a separator), `scrollView`, `tableView` / `outlineView` with a header, `visualEffectView`, `view`, `stackView` |
 | Images | `imageView` (from a file or a placeholder) |
+| Menus | the main menu bar and drop-down menus (separators, state marks, disabled items, shortcuts, cascading submenus) |
 | Other | any other view is drawn as an outlined placeholder with its type name |
 
 ## Limitations
@@ -245,6 +282,9 @@ same `{placeholders}` as the English one.
 - Source linking is text based (regular expressions, no real parsing): unusual declarations, selectors with several arguments in
   Swift or generated code may not be found.
 - No vector images (PDF / SVG), SF Symbols or named colors from the asset catalog (standard system colors work).
+- Menus: the Apple menu itself is provided by the system, so only the logo is drawn; items that macOS adds at run time (the list of
+  windows, recent documents, Services entries), status-bar icons and the notch are not shown. When the system font has no
+  ⌘ ⇧ ⌥ ⌃ symbols the shortcuts are written as `Cmd+Q`.
 - Compiled `.nib` files are not supported, only the source `.storyboard` and `.xib`.
 
 ## Development
@@ -265,6 +305,8 @@ src/storyboard_viewer/
 ├── i18n.py         # t(), language detection and selection
 ├── images.py       # ImageIndex: Assets scan and image loading
 ├── locales/        # en.py (reference), pl.py, de.py, es.py, fr.py
+├── menubar.py      # drawing of the menu bar and drop-down menus (mixin of the Renderer)
+├── menus.py        # menu helpers: main menu, items, key equivalents, finding items
 ├── model.py        # Node, Conn, Storyboard (.storyboard and .xib parser)
 ├── painter.py      # theme-aware drawing primitives (Pillow)
 ├── renderer.py     # Renderer: scene layout and the d_<tag> controls
@@ -273,7 +315,7 @@ src/storyboard_viewer/
 ├── sources.py      # SourceIndex: classes → files, connections → file:line
 ├── style.py        # palette (look × mode × accent), colors and fonts from the XML
 └── themes.py       # definitions of the 6 looks and the accents
-tests/              # unittest (run through pytest), 190+ tests
+tests/              # unittest (run through pytest), 250+ tests
 examples/MacApp/    # sample macOS project: storyboard, XIB, Swift and Objective-C sources, images
 tools/              # screenshot generator
 docs/               # screenshots for the README
@@ -281,9 +323,9 @@ docs/               # screenshots for the README
 
 The tests cover: the parser (coordinates, connections, macOS and iOS `.xib`), colors / fonts / looks, settings (saving, broken files,
 validation), the image index, **the source index (Swift, Objective-C, other languages, ranking, limits)**, the renderer (sizes, hit
-boxes, images, **every look × mode**, differences between looks, pinstripe, window radii, window lights, accents), the CLI
+boxes, images, **every look × mode**, differences between looks, pinstripe, window radii, window lights, accents, **menu bar and drop-downs**), the CLI
 (including `--lang`), **translations (identical keys and placeholders in every language)**, and a GUI test on tkinter mocks
-(**File / Line columns, source viewer, hover in all directions**, settings dialog, language switching) that runs without a display.
+(**File / Line columns, source viewer, hover in all directions, menu bar selection**, settings dialog, language switching) that runs without a display.
 
 A new control is a method `d_<tag>(self, n, b)` in `Renderer`; a new look is an entry in `THEMES`; a new language is a file in `locales/`.
 

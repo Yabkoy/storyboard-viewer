@@ -4,6 +4,7 @@ import xml.etree.ElementTree as ET
 
 from .constants import CONN_TAGS, FLIPPED, IGNORE
 from .i18n import t
+from .menus import is_separator, shortcut_text
 
 
 class Node:
@@ -94,6 +95,11 @@ class Node:
         label = self.text() or e.get("userLabel") or ""
         if label:
             s += ' "%s"' % label.replace("\n", " ")[:40]
+        if e.tag == "menuItem":
+            if is_separator(self):
+                s += " (separator)"
+            elif shortcut_text(self):
+                s += " [%s]" % shortcut_text(self)
         return s
 
 

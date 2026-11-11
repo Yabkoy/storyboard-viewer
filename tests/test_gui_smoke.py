@@ -91,7 +91,7 @@ class GuiBase(unittest.TestCase):
 class GuiSmokeTests(GuiBase):
     def test_open_populates_tree_and_renders(self):
         app = self.app
-        self.assertEqual(len(app.sb.scenes), 3)
+        self.assertEqual(len(app.sb.scenes), 4)
         self.assertEqual(len(app.iid2node), len(app.sb.nodes))
         self.assertIsNotNone(app.photo)
         self.assertTrue(app.drawn)
@@ -325,6 +325,82 @@ class HoverTests(GuiBase):
         conns = list(app.sb.nodes["VC1"].out) * 2
         app.hover_conns(conns)
         self.assertIn("(+%d)" % (len(conns) - 3), label_text(app.hover_label))
+
+
+class MenuBarGuiTests(GuiBase):
+    def item(self, title):
+        return next(n for n in self.app.sb.nodes.values() if n.tag == "menuItem" and n.el.get("title") == title)
+
+    def titles(self):
+        return [n.el.get("title") for n in self.app.boxes if n.tag == "menuItem"]
+
+    def test_menu_scene_is_drawn_instead_of_the_empty_message(self):
+        app = self.app
+        app.canvas.create_text.reset_mock()
+        app.select(self.item("File"))
+        self.assertIs(app.scene, app.sb.scenes[3])
+        self.assertFalse(app.canvas.create_text.called)
+        self.assertIn("Save…", self.titles())
+
+    def test_selecting_an_item_opens_its_menu(self):
+        app = self.app
+        app.select(self.item("My App"))
+        self.assertIn("Quit My App", self.titles())
+        before = app.photo
+        app.select(self.item("Edit"))
+        self.assertIn("Paste", self.titles())
+        self.assertNotIn("Quit My App", self.titles())
+        self.assertIsNot(app.photo, before)
+
+    def test_selecting_a_nested_item_opens_the_cascade(self):
+        app = self.app
+        app.select(self.item("SVG"))
+        for expected in ("Export As", "More Formats", "SVG", "WebP"):
+            self.assertIn(expected, self.titles())
+
+    def test_clicking_a_title_in_the_view_opens_the_menu(self):
+        app = self.app
+        app.select(self.item("My App"))
+        x0, y0, x1, y1 = app.boxes[self.item("Window")]
+        app.on_click(SimpleNamespace(x=(x0 + x1) / 2, y=(y0 + y1) / 2))
+        self.assertIs(app.selected, self.item("Window"))
+        self.assertIn("Minimize", self.titles())
+
+    def test_menu_item_action_shows_its_source_line(self):
+        app = self.app
+        app.select(self.item("Preferences…"))
+        delegate = os.path.join(PROJECT, "MacApp", "AppDelegate.swift")
+        self.assertEqual(app.srcview.path, delegate)
+        self.assertIn("line %d" % line_of(delegate, "func showPreferences"), label_text(app.srcview.header))
+
+    def test_hovering_a_menu_item_describes_its_connection(self):
+        app = self.app
+        app.select(self.item("My App"))
+        app.hover_node(self.item("Quit My App"))
+        self.assertIn("terminate:", label_text(app.hover_label))
+        app.hover_node(self.item("Preferences…"))
+        self.assertIn("AppDelegate.swift", label_text(app.hover_label))
+
+    def test_hover_in_the_source_highlights_the_menu_item(self):
+        app = self.app
+        app.select(self.item("Preferences…"))
+        app.canvas.create_rectangle.reset_mock()
+        delegate = os.path.join(PROJECT, "MacApp", "AppDelegate.swift")
+        app.on_src_hover(line_of(delegate, "func showPreferences"))
+        app.canvas.create_rectangle.assert_any_call(*app.boxes[self.item("Preferences…")], **HOVER_RECT)
+
+    def test_selecting_a_view_does_not_redraw_the_menu_scene(self):
+        app = self.app
+        app.select(self.item("File"))
+        photo = app.photo
+        app.select(app.sb.nodes["hnw-xV-0zn"])                   # the Application object (not a menu node)
+        self.assertIs(app.photo, photo)
+
+    def test_menu_items_appear_in_the_scene_tree(self):
+        app = self.app
+        texts = [c.kwargs["text"] for c in app.tree.insert.call_args_list]
+        self.assertTrue(any('menuItem "Quit My App" [Cmd+Q]' in t_ for t_ in texts))
+        self.assertTrue(any("(separator)" in t_ for t_ in texts))
 
 
 class SourceViewWidgetTests(GuiBase):

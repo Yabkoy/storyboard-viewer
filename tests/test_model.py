@@ -14,7 +14,7 @@ class MacModelTests(unittest.TestCase):
 
     def test_detects_platform_and_scenes(self):
         self.assertTrue(self.sb.is_mac)
-        self.assertEqual(len(self.sb.scenes), 3)
+        self.assertEqual(len(self.sb.scenes), 4)       # window, main view, home view, application (menu bar)
         self.assertIn("MainViewController", self.sb.scenes[1].title())
 
     def test_appkit_coordinates_are_flipped_to_top_left(self):

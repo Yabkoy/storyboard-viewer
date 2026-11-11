@@ -10,14 +10,16 @@ except ImportError:  # pragma: no cover
     HAVE_PIL = False
 
 from .constants import CONTAINERS, NOOP, SKIP_SUBTREE, VIEWISH
+from .menus import main_menus, standalone_menus
 from .style import font_of, rgba_of
 if HAVE_PIL:
+    from .menubar import MenuMixin
     from .painter import BLACK, WHITE, Painter, iv
 else:  # pragma: no cover
-    Painter = object
+    Painter = MenuMixin = object
 
 
-class Renderer(Painter):
+class Renderer(MenuMixin, Painter):
     TITLE = 28
     GAP = 44
     PAD = 30
@@ -115,7 +117,8 @@ class Renderer(Painter):
         return "down" if mac else "fill"
 
     # ---- main procedure
-    def render(self, scene):
+    def render(self, scene, focus=None):
+        """Draw a scene. ``focus`` (a menu / menu item node) decides which menu is shown open."""
         k, pal = self.k, self.pal
         roots = []
 
@@ -127,15 +130,21 @@ class Renderer(Painter):
                     collect(ch)
 
         collect(scene)
+        menus = main_menus(scene) + standalone_menus(scene)
         self.boxes = []
-        if not roots:
+        if not roots and not menus:
             return None
         plan, cy, maxw = [], self.PAD, 0.0
+        for m in menus:
+            lay = self.menu_layout(m, focus)
+            plan.append(("menu", lay, None, self.PAD, cy, lay["w"], lay["h"]))
+            cy += lay["h"] + self.GAP
+            maxw = max(maxw, lay["w"])
         for r in roots:
             w, h = r.frame[2], r.frame[3]
             ch = r.tag == "window" or (self.chrome and r.tag in VIEWISH)
             hh = h + (self.TITLE if ch else 0)
-            plan.append((r, ch, self.PAD, cy, w, hh))
+            plan.append(("view", r, ch, self.PAD, cy, w, hh))
             cy += hh + self.GAP
             maxw = max(maxw, w)
         Wp, Hp = maxw + 2 * self.PAD, cy - self.GAP + self.PAD
@@ -144,12 +153,31 @@ class Renderer(Painter):
             self.k = self.zoom * self.ss
         k = self.k
         base = Image.new("RGB", (int(Wp * k), int(Hp * k)), pal.canvas[:3])
-        for r, ch, X, Y, w, hh in plan:
-            self.draw_root(base, r, ch, X, Y, w, hh)
+        for kind, obj, ch, X, Y, w, hh in plan:
+            if kind == "menu":
+                self.draw_menu_root(base, obj, X, Y)
+            else:
+                self.draw_root(base, obj, ch, X, Y, w, hh)
         ss = self.ss
         if ss > 1:
             base = base.resize((max(1, int(Wp * self.zoom)), max(1, int(Hp * self.zoom))), Image.LANCZOS)
         return base
+
+    def _composite(self, base, layer, px, py, radius, off, blur, alpha):
+        """Paste a drawn layer onto the canvas with rounded corners, a soft shadow and a hairline border."""
+        pal, k = self.pal, self.k
+        Wl, Hl = layer.size
+        m = int(34 * k)
+        sh = Image.new("L", (Wl + 2 * m, Hl + 2 * m), 0)
+        ImageDraw.Draw(sh).rounded_rectangle((m, m + int(off), m + Wl, m + int(off) + Hl), radius, fill=alpha)
+        sh = sh.filter(ImageFilter.GaussianBlur(blur))
+        base.paste((0, 0, 0), (px - m, py - m), sh)
+        mask = Image.new("L", (Wl, Hl), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, Wl - 1, Hl - 1), radius, fill=255)
+        base.paste(layer, (px, py), mask)
+        ImageDraw.Draw(base, "RGBA").rounded_rectangle(
+            (px, py, px + Wl - 1, py + Hl - 1), radius,
+            outline=(255, 255, 255, 45) if pal.dark else (0, 0, 0, 70), width=max(1, int(k * 0.5)))
 
     def draw_root(self, base, r, chrome, X, Y, w, H):
         pal, k, ss, th = self.pal, self.k, self.ss, self.th
@@ -183,19 +211,10 @@ class Renderer(Painter):
         px, py = int(X * k), int(Y * k)
         glass = th.family == "glass"
         radius = int(th.win_radius * k) if chrome else int(2 * k)
-        m = int(34 * k)
-        sh = Image.new("L", (Wl + 2 * m, Hl + 2 * m), 0)
-        off = int((14 if glass else 10 if chrome else 2) * k)
-        ImageDraw.Draw(sh).rounded_rectangle((m, m + off, m + Wl, m + off + Hl), radius,
-                                             fill=(150 if pal.dark else 95) if chrome else 55)
-        sh = sh.filter(ImageFilter.GaussianBlur((16 if glass else 13 if chrome else 4) * k))
-        base.paste((0, 0, 0), (px - m, py - m), sh)
-        mask = Image.new("L", (Wl, Hl), 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, Wl - 1, Hl - 1), radius, fill=255)
-        base.paste(layer, (px, py), mask)
-        bd = ImageDraw.Draw(base, "RGBA")
-        bd.rounded_rectangle((px, py, px + Wl - 1, py + Hl - 1), radius,
-                             outline=(255, 255, 255, 45) if pal.dark else (0, 0, 0, 70), width=max(1, int(k * 0.5)))
+        self._composite(base, layer, px, py, radius,
+                        off=(14 if glass else 10 if chrome else 2) * k,
+                        blur=(16 if glass else 13 if chrome else 4) * k,
+                        alpha=(150 if pal.dark else 95) if chrome else 55)
         for n, b in local:
             self.boxes.append((n, ((px + b[0]) / ss, (py + b[1]) / ss, (px + b[2]) / ss, (py + b[3]) / ss)))
 

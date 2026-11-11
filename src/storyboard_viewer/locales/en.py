@@ -43,7 +43,7 @@ STRINGS = {
     "src.missing": "File not found: {path}",
     "src.marked": "{n} lines with connections",
     # --- canvas
-    "canvas.no_views": "This scene has no views to draw\n(for example a navigation controller or a menu).\nSee its connections in the panel on the right.",
+    "canvas.no_views": "This scene has no views or menus to draw\n(for example a navigation controller).\nSee its connections in the panel on the right.",
     # --- dialogs
     "dlg.open_title": "Choose a .storyboard or .xib file",
     "dlg.filetype_ib": "Interface Builder",
@@ -98,6 +98,7 @@ STRINGS = {
     "cli.arg.dark": "shortcut for --appearance dark",
     "cli.arg.accent": "accent color for --png",
     "cli.arg.no_chrome": "no macOS window frame for --png",
+    "cli.arg.open_menu": "menu or menu item to show open for --png (for example File)",
     "cli.arg.list_themes": "list the available looks and exit",
     "cli.arg.lang": "interface language: {languages}",
     "cli.err.need_file": "Please provide a .storyboard or .xib file",
@@ -105,6 +106,7 @@ STRINGS = {
     "cli.err.no_scene": "There is no scene {n} (the file has {count} scenes)",
     "cli.err.empty_scene": "This scene has no views to draw",
     "cli.err.no_tk": "tkinter is missing. Install it with: sudo apt install python3-tk",
+    "cli.err.no_menu": "There is no menu item named {name!r}",
     "cli.err.unknown_theme": "Unknown theme {theme!r}. Available: {available}",
     "cli.saved": "saved {path} {size}",
 }

@@ -32,3 +32,5 @@ jobs:
             storyboard-viewer --png /tmp/$t.png --scene 1 --theme $t --appearance dark examples/MacApp/MacApp/Base.lproj/Main.storyboard
           done
           storyboard-viewer --png /tmp/xib.png examples/MacApp/MacApp/Base.lproj/PreferencesWindow.xib
+          storyboard-viewer --png /tmp/menu.png --scene 3 --open-menu File examples/MacApp/MacApp/Base.lproj/Main.storyboard
+          storyboard-viewer --png /tmp/mainmenu.png --theme tahoe --appearance dark --open-menu Edit examples/MacApp/MacApp/Base.lproj/MainMenu.xib

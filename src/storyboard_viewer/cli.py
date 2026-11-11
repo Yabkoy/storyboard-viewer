@@ -5,6 +5,7 @@ import sys
 from . import __version__
 from .i18n import LANGUAGES, set_language, t
 from .images import ImageIndex
+from .menus import find_item
 from .model import Storyboard
 from .renderer import HAVE_PIL, Renderer
 from .sources import SourceIndex
@@ -60,6 +61,7 @@ def build_parser():
     p.add_argument("--dark", action="store_true", help=t("cli.arg.dark"))
     p.add_argument("--accent", default="blue", choices=sorted(ACCENTS), help=t("cli.arg.accent"))
     p.add_argument("--no-chrome", action="store_true", help=t("cli.arg.no_chrome"))
+    p.add_argument("--open-menu", metavar="NAME", help=t("cli.arg.open_menu"))
     p.add_argument("--list-themes", action="store_true", help=t("cli.arg.list_themes"))
     p.add_argument("--lang", default="auto", choices=["auto"] + list(LANGUAGES),
                    help=t("cli.arg.lang", languages=", ".join(["auto"] + list(LANGUAGES))))
@@ -102,7 +104,13 @@ def main(argv=None):
         idx.scan(args.project or ImageIndex.guess_root(args.storyboard))
         chrome = False if args.no_chrome else None
         dark = args.dark or args.appearance == "dark"
-        img = Renderer(sb, idx, args.zoom, dark, chrome, theme=theme, accent=args.accent).render(sb.scenes[args.scene])
+        scene = sb.scenes[args.scene]
+        focus = None
+        if args.open_menu:
+            focus = find_item(scene, args.open_menu)
+            if focus is None:
+                sys.exit(t("cli.err.no_menu", name=args.open_menu))
+        img = Renderer(sb, idx, args.zoom, dark, chrome, theme=theme, accent=args.accent).render(scene, focus=focus)
         if img is None:
             sys.exit(t("cli.err.empty_scene"))
         img.save(args.png)

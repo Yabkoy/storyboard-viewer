@@ -40,6 +40,10 @@ Powstało przy przenoszeniu aplikacji macOS / iOS na Linuxa, gdzie nie ma Interf
   | `bigsur` | Big Sur – Sequoia (11–15) | zaokrąglone kontrolki z delikatnym cieniem *(domyślny)* |
   | `tahoe` | Tahoe – Liquid Glass (26) | wysokie, kapsułowe kontrolki „ze szkła”, mocno zaokrąglone okna |
 
+- **Podgląd paska menu.** Menu systemowe ze storyboardu (scena *Application*) albo z `MainMenu.xib` jest rysowane jak na Macu –
+  logo Apple, nazwa aplikacji pogrubiona, tytuły menu – razem z otwartym menu rozwijanym: separatory, znaczniki ✓ / –, pozycje
+  wyłączone, skróty klawiszowe (⇧⌘Z), kaskadowe podmenu. Zaznacz menu lub pozycję w drzewie (albo kliknij tytuł w podglądzie), aby je otworzyć.
+  Pozycje menu biorą udział w powiązaniu ze źródłem i podświetlaniu tak samo jak inne kontrolki.
 - **Tryb jasny i ciemny** w każdym wyglądzie oraz **8 kolorów akcentu**. Ustawienia są zapamiętywane.
 - **Pięć języków interfejsu**: English (domyślny), Polski, Deutsch, Español, Français – wybierany automatycznie z ustawień systemu
   albo w Ustawieniach. Tłumaczone jest wszystko: okno, dialogi, `--help` i komunikaty.
@@ -48,6 +52,24 @@ Powstało przy przenoszeniu aplikacji macOS / iOS na Linuxa, gdzie nie ma Interf
 - Tryby bez GUI: `--dump` (tekst, z `[Plik.swift:linia]`) i `--png` (render do pliku) – wygodne w skryptach i CI.
 
 ![XIB w wyglądzie Tahoe](docs/xib-tahoe.png)
+
+## Pasek menu
+
+Sceny z menu głównym (`<menu systemMenu="main">` – w storyboardzie to scena *Application*, w xibie zwykle `MainMenu.xib`) są rysowane
+jako mały „pulpit” z **paskiem menu** i **otwartym menu**. Samodzielne menu (np. menu kontekstowe z `.xib`) są rysowane jako listy rozwijane.
+Galeria wszystkich wyglądów jest w [README.md](README.md#menu-bar).
+
+- **Otwieranie menu:** zaznacz menu lub pozycję w drzewie scen (albo kliknij tytuł w podglądzie). Zaznaczenie pozycji podmenu otwiera
+  całą kaskadę aż do niej, a wybrana pozycja jest podświetlona. Bez zaznaczenia otwarte jest menu aplikacji. W wierszu poleceń:
+  `--open-menu NAZWA` (np. `--open-menu File` albo tytuł dowolnej zagnieżdżonej pozycji).
+- **Co jest rysowane:** logo Apple, nazwa aplikacji, tytuły, panele z separatorami, znaczniki ✓ / –, pozycje wyłączone (`enabled="NO"`),
+  skróty (`⌘N`, `⇧⌘Z`, `⌥⌘H`, `⌃⌘F`) i strzałki podmenu. Pozycje ukryte i alternatywne są pomijane.
+- **Wygląd:** każdy wygląd ma własny pasek i panele (gradient Aqua z niebieskim zaznaczeniem w Tigerze i Leopardzie, szary w Lionie,
+  płaski półprzezroczysty w Yosemite, zaokrąglone panele w Big Sur, szklany pasek z kapsułowym zaznaczeniem w Tahoe), jasne i ciemne.
+- **Połączenia:** pozycje z akcją (`<action selector=… target=…>`) mają pomarańczową ramkę, podświetlanie i **Plik / Linię** jak przyciski –
+  np. `Preferences…` → `AppDelegate.swift:showPreferences`. Akcje wysyłane do *First Responder* (`terminate:`, `copy:` …) nie mają
+  źródła, bo metodę dostarcza AppKit.
+- Drzewo pokazuje `menuItem "Quit My App" [Cmd+Q]` oraz `menuItem (separator)`; `--dump` drukuje to samo.
 
 ## Okno programu
 
@@ -128,6 +150,7 @@ storyboard-viewer --lang pl Main.storyboard                    # inny język int
 | `--appearance light\|dark` | tryb jasny/ciemny dla `--png` (`--dark` to skrót) |
 | `--accent NAZWA` | kolor akcentu dla `--png`: blue, purple, pink, red, orange, yellow, green, graphite |
 | `--no-chrome` | bez ramki okna macOS dla `--png` |
+| `--open-menu NAZWA` | menu lub pozycja menu pokazana jako otwarta dla `--png` (np. `File`) |
 | `--list-themes` | wypisz wyglądy i zakończ |
 | `--lang KOD` | język interfejsu: `auto`, `en`, `pl`, `de`, `es`, `fr` |
 
@@ -163,6 +186,9 @@ razem z podglądem źródła (`sourceview.py`). Tłumaczenia są w `locales/`, a
 - Powiązanie ze źródłem opiera się na tekście (wyrażenia regularne, bez prawdziwego parsowania) – nietypowe deklaracje,
   selektory z wieloma argumentami w Swifcie czy kod generowany mogą nie zostać znalezione.
 - Brak obrazków wektorowych (PDF / SVG), symboli SF Symbols i nazwanych kolorów z katalogu zasobów.
+- Menu: samo menu Apple dostarcza system, więc rysowane jest tylko logo; pozycje dodawane przez macOS w czasie działania (lista okien,
+  ostatnie dokumenty, Services), ikony paska stanu i wycięcie ekranu nie są pokazywane. Gdy font systemowy nie ma symboli ⌘ ⇧ ⌥ ⌃,
+  skróty są zapisywane jako `Cmd+Q`.
 - Skompilowane `.nib` nie są obsługiwane, tylko źródłowe `.storyboard` i `.xib`.
 
 ## Rozwój

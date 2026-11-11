@@ -27,6 +27,8 @@ class Painter:
         self.ss = ss or (3 if zoom <= 1.0 else 2 if zoom <= 2.0 else 1)
         self.k = zoom * self.ss
         self._fonts = {}
+        self._glyphs = {}
+        self._scratch = ImageDraw.Draw(Image.new("L", (1, 1)))
         self.im = self.d = None
 
     @property

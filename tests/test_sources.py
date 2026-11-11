@@ -49,8 +49,8 @@ class ExampleProjectTests(unittest.TestCase):
         raise AssertionError((node_id, kind, key))
 
     def test_classes_are_indexed(self):
-        self.assertEqual(set(self.index.classes), {"MainViewController", "HomeViewController", "PreferencesController"})
-        self.assertEqual(self.index.file_count, 4)
+        self.assertEqual(set(self.index.classes), {"MainViewController", "HomeViewController", "PreferencesController", "AppDelegate"})
+        self.assertEqual(self.index.file_count, 5)
 
     def test_outlet_line(self):
         c = self.conn(self.sb, "VC1", "outlet", "loginField")
@@ -78,7 +78,7 @@ class ExampleProjectTests(unittest.TestCase):
         self.assertEqual(self.sb.nodes["WC1"].out[0].refs, [])      # relationship segue: nothing to find
 
     def test_attach_counts_and_by_file(self):
-        self.assertEqual(self.linked, 6)
+        self.assertEqual(self.linked, 10)          # 6 in MainViewController + 4 menu actions in AppDelegate
         lines = self.index.by_file[SWIFT]
         self.assertEqual(sorted(lines), sorted({line_of(SWIFT, "loginField"), line_of(SWIFT, "loginButton"),
                                                 line_of(SWIFT, "func loginTapped"), line_of(SWIFT, '"toHome"'),
@@ -102,6 +102,19 @@ class ExampleProjectTests(unittest.TestCase):
         owner = self.xib.nodes["-2"]
         window = next(c for c in owner.out if c.el.get("property") == "window")
         self.assertEqual(window.refs, [])
+
+    def test_menu_item_actions_are_linked_to_the_app_delegate(self):
+        delegate = os.path.join(PROJECT, "MacApp", "AppDelegate.swift")
+        for title, selector in (("Preferences…", "showPreferences:"), ("New", "newDocument:"),
+                                ("PNG Image", "exportPNG:"), ("PDF Document", "exportPDF:")):
+            node = next(n for n in self.sb.nodes.values() if n.tag == "menuItem" and n.el.get("title") == title)
+            conn = node.out[0]
+            self.assertEqual(conn.el.get("selector"), selector)
+            self.assertEqual((conn.src.path, conn.src.line), (delegate, line_of(delegate, "func " + selector[:-1])), title)
+
+    def test_actions_sent_to_the_first_responder_have_no_source(self):
+        quit_item = next(n for n in self.sb.nodes.values() if n.tag == "menuItem" and n.el.get("title") == "Quit My App")
+        self.assertEqual(quit_item.out[0].refs, [])
 
     def test_xib_link_count(self):
         self.assertEqual(self.xib_linked, 7)

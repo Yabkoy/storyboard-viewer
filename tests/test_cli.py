@@ -139,6 +139,44 @@ class CliTests(unittest.TestCase):
             run("--dump", "--lang", "pl")
         self.assertIn("Podaj plik", str(cm.exception))
 
+    def test_dump_lists_menu_items_with_shortcuts_and_sources(self):
+        _, out = run("--dump", MAC)
+        self.assertIn('menuItem "Quit My App" [Cmd+Q]', out)
+        self.assertIn("menuItem (separator)", out)
+        self.assertIn("terminate:", out)
+        delegate = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(MAC))), "MacApp", "AppDelegate.swift")
+        with open(delegate, encoding="utf-8") as f:
+            line = next(i for i, l in enumerate(f.read().splitlines(), 1) if "func showPreferences" in l)
+        self.assertIn("showPreferences:  [AppDelegate.swift:%d]" % line, out)
+
+    @needs_pil
+    def test_menu_scene_png_and_open_menu(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as t:
+            files = {}
+            for name, extra in (("default", []), ("file", ["--open-menu", "File"]), ("nested", ["--open-menu", "svg"])):
+                png = os.path.join(t, name + ".png")
+                code, out = run("--png", png, MAC, "--scene", "3", *extra)
+                self.assertEqual(code, 0)
+                with open(png, "rb") as f:
+                    files[name] = f.read()
+            self.assertEqual(len(set(files.values())), 3)           # a different menu is open every time
+            with Image.open(os.path.join(t, "default.png")) as im:
+                self.assertGreaterEqual(im.width, 640 + 60)
+
+    @needs_pil
+    def test_open_menu_with_unknown_name_is_an_error(self):
+        with tempfile.TemporaryDirectory() as t, self.assertRaises(SystemExit) as cm:
+            run("--png", os.path.join(t, "o.png"), MAC, "--scene", "3", "--open-menu", "Nope")
+        self.assertIn("Nope", str(cm.exception))
+
+    @needs_pil
+    def test_main_menu_xib_png(self):
+        xib = os.path.join(os.path.dirname(MAC), "MainMenu.xib")
+        with tempfile.TemporaryDirectory() as t:
+            code, _ = run("--png", os.path.join(t, "m.png"), xib, "--theme", "tiger", "--open-menu", "Edit")
+            self.assertEqual(code, 0)
+
     def test_xib_dump(self):
         xib = os.path.join(os.path.dirname(MAC), "PreferencesWindow.xib")
         code, out = run("--dump", xib)

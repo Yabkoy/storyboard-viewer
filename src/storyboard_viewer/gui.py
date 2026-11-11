@@ -9,6 +9,7 @@ from tkinter import font as tkfont
 from . import settings as cfg
 from .i18n import LANGUAGES, set_language, t
 from .images import ImageIndex
+from .menus import is_menu_node
 from .model import Storyboard
 from .renderer import HAVE_PIL, Renderer
 from .settings import Settings
@@ -310,7 +311,9 @@ class App:
             st = self.settings
             r = Renderer(self.sb, self.images, self.zoom, st.dark, st.resolved_chrome(self.sb.is_mac),
                          theme=st.theme, accent=st.accent)
-            img = r.render(self.scene)
+            focus = self.selected if (self.selected is not None and is_menu_node(self.selected)
+                                      and self.selected.scene is self.scene) else None
+            img = r.render(self.scene, focus=focus)
         except Exception as e:  # noqa: BLE001
             self.root.config(cursor="")
             messagebox.showerror(t("err.render_title"), str(e))
@@ -517,6 +520,9 @@ class App:
             self.scene = n.scene
             self.selected = n
             self.render()
+        elif is_menu_node(n) and n is not self.selected:
+            self.selected = n
+            self.render()              # the menu that contains the item is shown open
         self.selected = n
         self.highlight(n)
         self.show_info(n)
