@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0
+- **Step-by-step guide for Windows, Linux and macOS**: `docs/INSTALL.md` (English) and `docs/INSTALL.pl.md` (Polish) – requirements,
+  per-system installation, several ways to run, settings locations, environment variables, troubleshooting, headless / WSL use.
+- **Start scripts**: `scripts/run.sh` (Linux, macOS) and `scripts/run.bat` (Windows) – use your Python or create a private `.venv` with Pillow.
+- **Platform support**: the settings file lives in `%APPDATA%` (Windows), `~/Library/Application Support` (macOS) or `~/.config`
+  (Linux); `⌘` shortcuts on macOS; Ctrl + wheel zoom everywhere; DPI awareness on Windows; Segoe UI / Arial / Helvetica fonts;
+  `STORYBOARD_VIEWER_FONT` and `STORYBOARD_VIEWER_FONT_BOLD` to choose any typeface.
+- Platform-specific "tkinter is missing" hints (Windows installer option, Homebrew, Linux packages), a Pillow hint without apt-only advice.
+- The console never crashes on characters it cannot encode, and a closed pipe (`… --dump | head`) ends quietly.
+- New module `osutil.py`; many new tests for all of the above.
+
 ## 1.3.0
 - **Menu bar preview**: the main menu of a storyboard (*Application* scene) or of `MainMenu.xib` is drawn with the Apple logo, bold
   application name, titles and the open drop-down menu (separators, state marks, disabled items, key equivalents, cascading

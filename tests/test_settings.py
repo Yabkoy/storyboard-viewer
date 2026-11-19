@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -76,8 +77,16 @@ class SettingsTests(unittest.TestCase):
     def test_default_path_follows_xdg(self):
         with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": "/x/cfg"}):
             self.assertEqual(cfg.default_path(), os.path.join("/x/cfg", "storyboard-viewer", "settings.json"))
-        with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": ""}):
-            self.assertTrue(cfg.default_path().endswith(os.path.join(".config", "storyboard-viewer", "settings.json")))
+
+    def test_default_path_per_platform(self):
+        tail = os.path.join("storyboard-viewer", "settings.json")
+        env = {"XDG_CONFIG_HOME": "", "APPDATA": "/win/appdata"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(sys, "platform", "linux"):
+            self.assertTrue(cfg.default_path().endswith(os.path.join(".config", tail)))
+        with mock.patch.dict(os.environ, env), mock.patch.object(sys, "platform", "darwin"):
+            self.assertTrue(cfg.default_path().endswith(os.path.join("Library", "Application Support", tail)))
+        with mock.patch.dict(os.environ, env), mock.patch.object(sys, "platform", "win32"):
+            self.assertEqual(cfg.default_path(), os.path.join("/win/appdata", tail))
 
     def test_save_validates_before_writing(self):
         cfg.save(Settings(theme="nieznany"), self.path)

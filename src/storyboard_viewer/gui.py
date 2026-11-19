@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
 
+from . import osutil
 from . import settings as cfg
 from .i18n import LANGUAGES, set_language, t
 from .images import ImageIndex
@@ -54,7 +55,7 @@ class App:
     # ------------------------------------------------------------------ look of the application itself
     def _style(self):
         fams = set(tkfont.families())
-        fam = next((f for f in ["SF Pro Text", "Inter", "Helvetica Neue", "Cantarell", "Noto Sans", "Ubuntu",
+        fam = next((f for f in ["SF Pro Text", "Segoe UI", "Inter", "Helvetica Neue", "Cantarell", "Noto Sans", "Ubuntu",
                                 "Open Sans", "Roboto", "DejaVu Sans"] if f in fams), "TkDefaultFont")
         self.fam = fam
         for nm in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
@@ -142,13 +143,15 @@ class App:
         self.canvas.bind("<Button-4>", lambda e: self.canvas.yview_scroll(-3, "units"))
         self.canvas.bind("<Button-5>", lambda e: self.canvas.yview_scroll(3, "units"))
         self.canvas.bind("<MouseWheel>", lambda e: self.canvas.yview_scroll(-1 if e.delta > 0 else 1, "units"))
-        self.canvas.bind("<Control-Button-4>", lambda e: self.set_zoom(self.zoom * 1.1))
+        mod = osutil.modifier_key()                      # Command on macOS, Control elsewhere
+        self.canvas.bind("<Control-Button-4>", lambda e: self.set_zoom(self.zoom * 1.1))          # X11 wheel
         self.canvas.bind("<Control-Button-5>", lambda e: self.set_zoom(self.zoom / 1.1))
-        self.root.bind("<Control-o>", lambda e: self.ask_open())
-        self.root.bind("<Control-comma>", lambda e: self.open_settings())
-        self.root.bind("<Control-plus>", lambda e: self.set_zoom(self.zoom * 1.25))
-        self.root.bind("<Control-equal>", lambda e: self.set_zoom(self.zoom * 1.25))
-        self.root.bind("<Control-minus>", lambda e: self.set_zoom(self.zoom / 1.25))
+        self.canvas.bind("<%s-MouseWheel>" % mod, lambda e: self.set_zoom(self.zoom * (1.1 if e.delta > 0 else 1 / 1.1)))
+        self.root.bind("<%s-o>" % mod, lambda e: self.ask_open())
+        self.root.bind("<%s-comma>" % mod, lambda e: self.open_settings())
+        self.root.bind("<%s-plus>" % mod, lambda e: self.set_zoom(self.zoom * 1.25))
+        self.root.bind("<%s-equal>" % mod, lambda e: self.set_zoom(self.zoom * 1.25))
+        self.root.bind("<%s-minus>" % mod, lambda e: self.set_zoom(self.zoom / 1.25))
         pw.add(cf, minsize=280, stretch="always")
 
         # right column: connection tables (top) and the source viewer (bottom)

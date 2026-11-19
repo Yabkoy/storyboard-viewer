@@ -49,6 +49,8 @@ Powstało przy przenoszeniu aplikacji macOS / iOS na Linuxa, gdzie nie ma Interf
   albo w Ustawieniach. Tłumaczone jest wszystko: okno, dialogi, `--help` i komunikaty.
 - **Obrazki** z `Assets.xcassets` i luźnych plików, skalowane jak w Xcode.
 - **Poprawne współrzędne**: AppKit (`y` od dołu rodzica) i iOS (od góry).
+- **Windows, Linux i macOS**: natywne skróty (`Ctrl` / `⌘`), świadomość DPI na Windowsie, fonty systemowe każdej platformy, skrypty startowe
+  i [poradnik krok po kroku](docs/INSTALL.pl.md).
 - Tryby bez GUI: `--dump` (tekst, z `[Plik.swift:linia]`) i `--png` (render do pliku) – wygodne w skryptach i CI.
 
 ![XIB w wyglądzie Tahoe](docs/xib-tahoe.png)
@@ -101,29 +103,33 @@ a każde połączenie jest wyszukiwane w klasie, do której należy:
 
 ## Instalacja
 
-Wymagania: Python ≥ 3.9, **tkinter** (okno) i **Pillow ≥ 10.1** (rysowanie).
+Wymagania: Python ≥ 3.9, **tkinter** (okno) i **Pillow ≥ 10.1** (rysowanie) – na **Windowsie, Linuxie i macOS**.
+Pełny poradnik krok po kroku z rozwiązywaniem problemów: **[docs/INSTALL.pl.md](docs/INSTALL.pl.md)**.
+
+| | Windows | Linux (Debian / Ubuntu) | macOS |
+|-|---------|-------------------------|-------|
+| Python + tkinter | instalator z [python.org](https://www.python.org/downloads/) (zostaw *tcl/tk and IDLE*) | `sudo apt install python3 python3-tk` | instalator z python.org albo `brew install python python-tk` |
+| Pillow | `py -m pip install pillow` | `sudo apt install python3-pil` | `python3 -m pip install pillow` (w venv) |
+| Uruchomienie | `scripts\run.bat Main.storyboard` | `./scripts/run.sh Main.storyboard` | `./scripts/run.sh Main.storyboard` |
 
 ```bash
-# Debian / Ubuntu
-sudo apt install python3-tk python3-pil fontconfig
-# Fedora:  sudo dnf install python3-tkinter python3-pillow
-# Arch:    sudo pacman -S tk python-pillow
-
 git clone https://github.com/<twoj-login>/storyboard-viewer.git
 cd storyboard-viewer
-pip install .            # albo: pipx install .   /   pip install -e ".[dev]"  (do developmentu)
+./scripts/run.sh examples/MacApp/MacApp/Base.lproj/Main.storyboard      # Windows: scripts\run.bat examples\MacApp\MacApp\Base.lproj\Main.storyboard
 ```
 
-Bez instalacji, z katalogu repozytorium:
+Skrypty startowe działają z dowolnego folderu; używają Twojego Pythona, jeśli ma Pillow, a w przeciwnym razie tworzą prywatne `.venv`.
+Inne sposoby (bez instalacji):
 
 ```bash
-python3 src/storyboard_viewer Main.storyboard
-# albo
-PYTHONPATH=src python3 -m storyboard_viewer Main.storyboard
+python3 src/storyboard_viewer Main.storyboard                  # Windows: py src\storyboard_viewer Main.storyboard
+PYTHONPATH=src python3 -m storyboard_viewer Main.storyboard    # jako moduł
+pip install . && storyboard-viewer Main.storyboard             # zainstalowany jako komenda (użyj venv lub pipx)
 ```
 
-> **Fonty.** SF Pro nie istnieje na Linuxie, więc używany jest najbliższy dostępny krój (Inter, Cantarell, Noto Sans, … DejaVu Sans).
-> Im bliżej SF-a, tym wierniejszy wygląd – np. `sudo apt install fonts-inter`.
+> **Fonty.** SF Pro nie istnieje poza platformami Apple, więc używany jest najbliższy dostępny krój (Inter, Segoe UI, Arial,
+> Cantarell, Noto Sans … DejaVu Sans). Im bliżej SF-a, tym wierniejszy wygląd – zainstaluj Inter albo wskaż dowolny `.ttf`
+> w `STORYBOARD_VIEWER_FONT`.
 
 ## Użycie
 
@@ -158,7 +164,8 @@ storyboard-viewer --lang pl Main.storyboard                    # inny język int
 
 Przycisk **Ustawienia…** (albo `Ctrl+,`) otwiera okno, w którym zmienisz – ze skutkiem natychmiastowym – wygląd, tryb jasny/ciemny,
 kolor akcentu, ramkę okna macOS (automatycznie / zawsze / nigdy), ramki połączeń oraz **język**. Zapisują się w
-`~/.config/storyboard-viewer/settings.json` (lub `$XDG_CONFIG_HOME/storyboard-viewer/settings.json`). Uszkodzony plik albo nieznane
+`~/.config/storyboard-viewer/settings.json` na Linuxie, `~/Library/Application Support/storyboard-viewer/settings.json` na macOS
+i `%APPDATA%\storyboard-viewer\settings.json` na Windowsie (`$XDG_CONFIG_HOME` zastępuje folder bazowy w każdym systemie). Uszkodzony plik albo nieznane
 wartości są ignorowane (wracają domyślne), a wygląd, który już nie istnieje, wraca do domyślnego.
 
 ### Języki

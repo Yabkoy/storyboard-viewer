@@ -1,8 +1,9 @@
-"""Appearance and language settings, stored in ~/.config/storyboard-viewer/settings.json."""
+"""Appearance and language settings, stored in the per-user configuration folder (see ``default_path``)."""
 import json
 import os
 from dataclasses import asdict, dataclass
 
+from . import osutil
 from .i18n import LANGUAGES
 from .themes import ACCENTS, DEFAULT_THEME, theme_ids
 
@@ -47,8 +48,8 @@ class Settings:
 
 
 def default_path():
-    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    return os.path.join(base, "storyboard-viewer", "settings.json")
+    """``~/.config/...`` on Linux, ``~/Library/Application Support/...`` on macOS, ``%APPDATA%\\...`` on Windows."""
+    return os.path.join(osutil.config_dir(), "storyboard-viewer", "settings.json")
 
 
 def load(path=None):

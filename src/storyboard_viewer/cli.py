@@ -1,8 +1,9 @@
 """Command line interface."""
 import argparse
+import os
 import sys
 
-from . import __version__
+from . import __version__, osutil
 from .i18n import LANGUAGES, set_language, t
 from .images import ImageIndex
 from .menus import find_item
@@ -69,7 +70,29 @@ def build_parser():
     return p
 
 
+def _safe_output():
+    """Never crash on a console that cannot encode a character (e.g. a legacy Windows code page)."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main(argv=None):
+    """Entry point. A closed pipe (``storyboard-viewer --dump | head``) ends quietly instead of with a traceback."""
+    try:
+        return _run(argv)
+    except BrokenPipeError:
+        try:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        except (OSError, ValueError, AttributeError):
+            pass
+        return 0
+
+
+def _run(argv=None):
+    _safe_output()
     set_language(_early_language(argv))
     args = build_parser().parse_args(argv)
     set_language(args.lang)
@@ -120,10 +143,11 @@ def main(argv=None):
     try:
         import tkinter as tk
     except ImportError:
-        sys.exit(t("cli.err.no_tk"))
+        sys.exit(t(osutil.tk_hint_key()))
     if not HAVE_PIL:
         sys.exit(t("cli.err.no_pillow"))
     from .gui import App
+    osutil.enable_hidpi()
     root = tk.Tk()
     App(root, args.storyboard, args.project)
     root.mainloop()

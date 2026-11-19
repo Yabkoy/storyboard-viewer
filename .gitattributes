@@ -1,0 +1,3 @@
+# The Windows start script must keep CRLF line endings, shell scripts must keep LF.
+*.bat text eol=crlf
+*.sh  text eol=lf

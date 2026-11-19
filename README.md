@@ -49,6 +49,8 @@ reacts to the mouse. Built for porting macOS / iOS apps to Linux, where Interfac
   system locale or in Settings. Everything is translated: window, dialogs, `--help` and messages.
 - **Images** from `Assets.xcassets` and loose files, scaled like in Xcode (`proportionallyDown`, `scaleAspectFit`, ...).
 - **Correct coordinates**: AppKit (`y` from the bottom of the parent) and iOS (from the top).
+- **Windows, Linux and macOS**: native shortcuts (`Ctrl` / `⌘`), DPI awareness on Windows, system fonts of every platform, start scripts and a
+  [step-by-step guide](docs/INSTALL.md).
 - Headless modes: `--dump` (text, including `[File.swift:line]`) and `--png` (render to a file) – handy in scripts and CI.
 
 ![XIB in the Tahoe look](docs/xib-tahoe.png)
@@ -130,29 +132,33 @@ connection is searched in the class that owns it:
 
 ## Installation
 
-Requirements: Python ≥ 3.9, **tkinter** (window) and **Pillow ≥ 10.1** (drawing).
+Requirements: Python ≥ 3.9, **tkinter** (window) and **Pillow ≥ 10.1** (drawing) – on **Windows, Linux and macOS**.
+The full step-by-step guide with troubleshooting is **[docs/INSTALL.md](docs/INSTALL.md)**.
+
+| | Windows | Linux (Debian / Ubuntu) | macOS |
+|-|---------|-------------------------|-------|
+| Python + tkinter | [python.org](https://www.python.org/downloads/) installer (keep *tcl/tk and IDLE*) | `sudo apt install python3 python3-tk` | python.org installer or `brew install python python-tk` |
+| Pillow | `py -m pip install pillow` | `sudo apt install python3-pil` | `python3 -m pip install pillow` (in a venv) |
+| Run | `scripts\run.bat Main.storyboard` | `./scripts/run.sh Main.storyboard` | `./scripts/run.sh Main.storyboard` |
 
 ```bash
-# Debian / Ubuntu
-sudo apt install python3-tk python3-pil fontconfig
-# Fedora:  sudo dnf install python3-tkinter python3-pillow
-# Arch:    sudo pacman -S tk python-pillow
-
 git clone https://github.com/<your-login>/storyboard-viewer.git
 cd storyboard-viewer
-pip install .            # or: pipx install .   /   pip install -e ".[dev]"  (development)
+./scripts/run.sh examples/MacApp/MacApp/Base.lproj/Main.storyboard      # Windows: scripts\run.bat examples\MacApp\MacApp\Base.lproj\Main.storyboard
 ```
 
-Without installing anything, run it from the repository directory:
+The start scripts work from any folder; they use your Python when it has Pillow and otherwise create a private `.venv` with it.
+Other ways to run (no installation needed):
 
 ```bash
-python3 src/storyboard_viewer Main.storyboard
-# or
-PYTHONPATH=src python3 -m storyboard_viewer Main.storyboard
+python3 src/storyboard_viewer Main.storyboard                  # Windows: py src\storyboard_viewer Main.storyboard
+PYTHONPATH=src python3 -m storyboard_viewer Main.storyboard    # as a module
+pip install . && storyboard-viewer Main.storyboard             # installed as a command (use a venv or pipx)
 ```
 
-> **Fonts.** SF Pro does not exist on Linux, so the closest available typeface is used
-> (Inter, Cantarell, Noto Sans, … DejaVu Sans). The closer to SF, the more faithful the look – e.g. `sudo apt install fonts-inter`.
+> **Fonts.** SF Pro does not exist outside Apple platforms, so the closest available typeface is used (Inter, Segoe UI, Arial,
+> Cantarell, Noto Sans … DejaVu Sans). The closer to SF, the more faithful the look – install Inter, or point
+> `STORYBOARD_VIEWER_FONT` at any `.ttf`.
 
 ## Usage
 
@@ -201,7 +207,8 @@ Scene: viewController (MainViewController) "My App"
 
 The **Settings…** button (or `Ctrl+,`) opens a window where you can change – with an instant effect – the look, light / dark mode,
 accent color, the macOS window frame (automatic / always / never), the connection outlines and the **language**.
-They are stored in `~/.config/storyboard-viewer/settings.json` (or `$XDG_CONFIG_HOME/storyboard-viewer/settings.json`):
+They are stored in `~/.config/storyboard-viewer/settings.json` on Linux, `~/Library/Application Support/storyboard-viewer/settings.json` on macOS
+and `%APPDATA%\storyboard-viewer\settings.json` on Windows (`$XDG_CONFIG_HOME` overrides the base folder on every platform):
 
 ```json
 {
@@ -303,6 +310,7 @@ src/storyboard_viewer/
 ├── fonts.py        # system font selection (fontconfig)
 ├── gui.py          # tkinter window + settings dialog
 ├── i18n.py         # t(), language detection and selection
+├── osutil.py       # platform helpers: config folder, shortcut key, DPI awareness, install hints
 ├── images.py       # ImageIndex: Assets scan and image loading
 ├── locales/        # en.py (reference), pl.py, de.py, es.py, fr.py
 ├── menubar.py      # drawing of the menu bar and drop-down menus (mixin of the Renderer)
@@ -315,10 +323,11 @@ src/storyboard_viewer/
 ├── sources.py      # SourceIndex: classes → files, connections → file:line
 ├── style.py        # palette (look × mode × accent), colors and fonts from the XML
 └── themes.py       # definitions of the 6 looks and the accents
-tests/              # unittest (run through pytest), 250+ tests
+tests/              # unittest (run through pytest), 300+ tests
 examples/MacApp/    # sample macOS project: storyboard, XIB, Swift and Objective-C sources, images
+scripts/            # run.sh (Linux, macOS) and run.bat (Windows) start scripts
 tools/              # screenshot generator
-docs/               # screenshots for the README
+docs/               # INSTALL guides (EN, PL) and screenshots for the README
 ```
 
 The tests cover: the parser (coordinates, connections, macOS and iOS `.xib`), colors / fonts / looks, settings (saving, broken files,

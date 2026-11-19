@@ -403,6 +403,40 @@ class MenuBarGuiTests(GuiBase):
         self.assertTrue(any("(separator)" in t_ for t_ in texts))
 
 
+class PlatformShortcutTests(GuiBase):
+    @staticmethod
+    def bound(widget):
+        return [c.args[0] for c in widget.bind.call_args_list]
+
+    def test_control_shortcuts_on_windows_and_linux(self):
+        for seq in ("<Control-o>", "<Control-comma>", "<Control-plus>", "<Control-equal>", "<Control-minus>"):
+            self.assertIn(seq, self.bound(self.app.root), seq)
+        self.assertIn("<Control-MouseWheel>", self.bound(self.app.canvas))
+        self.assertIn("<Control-Button-4>", self.bound(self.app.canvas))        # X11 wheel
+
+    def test_command_shortcuts_on_macos(self):
+        with mock.patch.object(self.gui.osutil, "modifier_key", return_value="Command"):
+            app = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath)
+        for seq in ("<Command-o>", "<Command-comma>", "<Command-plus>", "<Command-minus>"):
+            self.assertIn(seq, self.bound(app.root), seq)
+        self.assertIn("<Command-MouseWheel>", self.bound(app.canvas))
+        self.assertNotIn("<Control-o>", self.bound(app.root))
+
+    def test_modifier_wheel_zooms(self):
+        handler = next(c.args[1] for c in self.app.canvas.bind.call_args_list if c.args[0] == "<Control-MouseWheel>")
+        before = self.app.zoom
+        handler(SimpleNamespace(delta=120))
+        self.assertGreater(self.app.zoom, before)
+        handler(SimpleNamespace(delta=-120))
+        handler(SimpleNamespace(delta=-120))
+        self.assertLess(self.app.zoom, before)
+
+    def test_platform_fonts_are_preferred_for_the_window(self):
+        self.tk.font.families.return_value = ["Segoe UI", "Arial"]
+        app = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath)
+        self.assertEqual(app.fam, "Segoe UI")
+
+
 class SourceViewWidgetTests(GuiBase):
     def make(self):
         self.hovered, self.clicked = [], []
