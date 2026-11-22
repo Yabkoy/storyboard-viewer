@@ -8,6 +8,7 @@ from .i18n import LANGUAGES, set_language, t
 from .images import ImageIndex
 from .menus import find_item
 from .model import Storyboard
+from .project import project_folder
 from .renderer import HAVE_PIL, Renderer
 from .sources import SourceIndex
 from .themes import ACCENTS, THEMES, get_theme, theme_ids
@@ -106,7 +107,7 @@ def _run(argv=None):
             sys.exit(t("cli.err.need_file"))
         sb = Storyboard(args.storyboard)
         sources = SourceIndex()
-        sources.scan(args.project or ImageIndex.guess_root(args.storyboard))
+        sources.scan((project_folder(args.project) if args.project else ImageIndex.guess_root(args.storyboard)))
         sources.attach(sb)
         dump(sb)
         return 0
@@ -124,7 +125,7 @@ def _run(argv=None):
         if not 0 <= args.scene < len(sb.scenes):
             sys.exit(t("cli.err.no_scene", n=args.scene, count=len(sb.scenes)))
         idx = ImageIndex()
-        idx.scan(args.project or ImageIndex.guess_root(args.storyboard))
+        idx.scan((project_folder(args.project) if args.project else ImageIndex.guess_root(args.storyboard)))
         chrome = False if args.no_chrome else None
         dark = args.dark or args.appearance == "dark"
         scene = sb.scenes[args.scene]

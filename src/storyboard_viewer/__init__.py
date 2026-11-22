@@ -1,6 +1,6 @@
 """storyboard-viewer: preview Xcode .storyboard and .xib files in a macOS look on Linux."""
 
-__version__ = "1.4.0"
+__version__ = "1.5.0"
 
 from .images import ImageIndex  # noqa: E402
 from .model import Conn, Node, Storyboard  # noqa: E402

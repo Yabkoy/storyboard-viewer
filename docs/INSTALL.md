@@ -247,8 +247,10 @@ storyboard-viewer Main.storyboard --png scene.png --scene 1 --theme tahoe --appe
 storyboard-viewer MainMenu.xib --png menu.png --open-menu File
 ```
 
-- The project folder is detected automatically (the nearest parent folder with an `.xcodeproj`, `.xcworkspace` or `.xcassets`).
-  If images or source lines are missing, choose the folder with **Project…** (or `--project`).
+- **Open…** opens one file in a tab; **Project…** opens an Xcode project (the `.xcodeproj` or its folder) and lists its storyboards and xibs in the
+  project panel – click one to open it in a tab.
+- Without a project the folder is detected automatically (the nearest parent folder with an `.xcodeproj`, `.xcworkspace` or `.xcassets`).
+  If images or source lines are missing, open your project with **Project…** (or `--project`).
 - Everything about the look (theme, light / dark, accent, window frame, language) is in **Settings…**.
 - See the main [README](../README.md) for all features and options.
 
@@ -289,7 +291,7 @@ system and user font folders; Linux asks fontconfig. When the font has no ⌘ �
 | Blurry window on Windows | The program enables DPI awareness itself; make sure you run it with a current Python (3.9+). |
 | Text looks plain or very small | Install a font such as Inter or set `STORYBOARD_VIEWER_FONT`; use the zoom buttons. |
 | Menu shortcuts shown as `Cmd+Q` instead of `⌘Q` | The chosen font has no ⌘ glyph – harmless; set `STORYBOARD_VIEWER_FONT` to a font that has it. |
-| No images in the preview / empty File and Line columns | The project folder was not found. Choose it with **Project…** (or `--project DIR`). |
+| No images in the preview / empty File and Line columns | The project folder was not found. Open your Xcode project with **Project…** (or `--project PATH`). |
 | Interface in the wrong language | Settings → Language, or `--lang en`. |
 | Strange characters in the console on Windows | `chcp 65001`, or set `PYTHONIOENCODING=utf-8`. |
 | The window is larger than my screen | Maximize or move it; the preview scrolls. Use the zoom buttons for smaller scenes. |

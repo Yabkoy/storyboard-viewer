@@ -118,6 +118,12 @@ class CliTests(unittest.TestCase):
             code, out = run("--dump", MAC, "--project", t)          # an empty folder: nothing to link
             self.assertNotIn("MainViewController.swift", out)
 
+    def test_project_option_accepts_an_xcodeproj_bundle(self):
+        bundle = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(MAC))), "MacApp.xcodeproj")
+        _, out = run("--dump", MAC, "--project", bundle)
+        self.assertIn("[MainViewController.swift:", out)
+        self.assertIn("[AppDelegate.swift:", out)                    # the whole project folder was indexed
+
     def test_language_option_translates_output(self):
         _, out = run("--list-themes", "--lang", "pl")
         self.assertIn("Zaokrąglone kontrolki", out)

@@ -9,14 +9,17 @@ from tkinter import font as tkfont
 from . import osutil
 from . import settings as cfg
 from .i18n import LANGUAGES, set_language, t
+from .document import Document, IndexCache
 from .images import ImageIndex
 from .menus import is_menu_node
 from .model import Storyboard
+from .project import Project
 from .renderer import HAVE_PIL, Renderer
 from .settings import Settings
 from .sources import SourceIndex
 from .sourceview import SourceView
 from .style import Pal
+from .tabbar import TabBar
 from .themes import ACCENTS, THEMES, get_theme
 
 UI = dict(bg="#ececec", bar="#e4e4e7", side="#f5f5f7", line="#cfcfd2", sel="#0a64d8", text="#262626")
@@ -32,16 +35,19 @@ class App:
         self.settings = settings if isinstance(settings, Settings) else cfg.load(settings_path)
         set_language(self.settings.language)
         root.title(t("app.title"))
-        root.geometry("1560x920")
+        root.geometry("1620x940")
+        self.docs, self.doc = [], None       # open documents (tabs) and the active one
+        self.project = None                  # the open Xcode project (project.Project) or None
+        self.indexes = IndexCache()
+        # the active document is mirrored into these attributes
         self.sb = None
         self.scene = None
         self.selected = None
-        self.zoom = self.settings.zoom
-        self.images = ImageIndex()
-        self.sources = SourceIndex()
-        self.project = project           # folder chosen by the user (None = detected)
+        self.images, self.sources = ImageIndex(), SourceIndex()
         self.project_root = None
+        self.zoom = self.settings.zoom
         self.boxes, self.drawn, self.iid2node = {}, [], {}
+        self.proj_iid2path, self.path2proj_iid = {}, {}
         self.photo = None
         self._busy = False
         self._hover_key = None
@@ -49,6 +55,10 @@ class App:
         self.showconn = tk.BooleanVar(value=self.settings.show_connections)
         self._style()
         self._build_ui()
+        self.show_empty()
+        self.fill_project_tree()
+        if project:
+            self.open_project(project)
         if path:
             self.open(path)
 
@@ -111,6 +121,12 @@ class App:
         self.status.pack(side="right")
         tk.Frame(self.root, height=1, bg=UI["line"]).pack(fill="x")
 
+        # the tab strip with the open documents
+        self.tabs = TabBar(self.root, on_select=self._tab_selected, on_close=self._tab_closed,
+                           font=(self.fam, 10), bold=(self.fam, 10, "bold"))
+        self.tabs.frame.pack(fill="x")
+        tk.Frame(self.root, height=1, bg=UI["line"]).pack(fill="x")
+
         # the hover description lives in a status bar below everything else
         self.hover_label = ttk.Label(self.root, text=t("src.hint"), style="Status.TLabel", anchor="w")
         self.hover_label.pack(side="bottom", fill="x")
@@ -119,14 +135,45 @@ class App:
         pw = tk.PanedWindow(self.root, orient="horizontal", sashwidth=5, sashrelief="flat", bg=UI["line"], bd=0)
         pw.pack(fill="both", expand=True)
 
-        lf = tk.Frame(pw, bg=UI["side"])
-        self.tree = ttk.Treeview(lf, show="tree", selectmode="browse")
-        sy = ttk.Scrollbar(lf, command=self.tree.yview)
+        # left column: the project panel (top) and the scenes of the active document (bottom)
+        left = tk.PanedWindow(pw, orient="vertical", sashwidth=5, sashrelief="flat", bg=UI["line"], bd=0)
+        pf = tk.Frame(left, bg=UI["side"])
+        head = ttk.Frame(pf)
+        head.pack(fill="x", padx=8, pady=(6, 2))
+        self.proj_header = ttk.Label(head, text=t("proj.title"), font=self.f_bold)
+        self.proj_header.pack(side="left")
+        ttk.Button(head, text="×", style="Tool.TButton", command=self.close_project).pack(side="right")
+        frow = ttk.Frame(pf)
+        frow.pack(fill="x", padx=8, pady=(0, 4))
+        ttk.Label(frow, text=t("proj.filter")).pack(side="left")
+        self.filter_entry = ttk.Entry(frow)
+        self.filter_entry.pack(side="left", fill="x", expand=True, padx=(6, 0))
+        self.filter_entry.bind("<KeyRelease>", lambda e: self.fill_project_tree())
+        self.proj_hint = ttk.Label(pf, text=t("proj.empty"), wraplength=240, justify="left", padding=(10, 4))
+        self.proj_hint.pack(fill="x")
+        prow = tk.Frame(pf, bg=UI["side"])
+        prow.pack(fill="both", expand=True)
+        self.proj_tree = ttk.Treeview(prow, show="tree", selectmode="browse")
+        psy = ttk.Scrollbar(prow, command=self.proj_tree.yview)
+        self.proj_tree.configure(yscrollcommand=psy.set)
+        psy.pack(side="right", fill="y")
+        self.proj_tree.pack(fill="both", expand=True)
+        self.proj_tree.tag_configure("dir", foreground="#6b6b70")
+        self.proj_tree.bind("<<TreeviewSelect>>", self.on_project_select)
+        left.add(pf, minsize=110, height=250, stretch="always")
+
+        lf = tk.Frame(left, bg=UI["side"])
+        ttk.Label(lf, text=t("scenes.title"), font=self.f_bold, padding=(10, 6, 0, 2)).pack(fill="x")
+        trow = tk.Frame(lf, bg=UI["side"])
+        trow.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(trow, show="tree", selectmode="browse")
+        sy = ttk.Scrollbar(trow, command=self.tree.yview)
         self.tree.configure(yscrollcommand=sy.set)
         sy.pack(side="right", fill="y")
         self.tree.pack(fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", self.on_tree_select)
-        pw.add(lf, minsize=190, width=270, stretch="never")
+        left.add(lf, minsize=110, stretch="always")
+        pw.add(left, minsize=200, width=290, stretch="never")
 
         cf = tk.Frame(pw)
         pal = Pal(self.settings.dark, self.settings.theme)
@@ -148,6 +195,14 @@ class App:
         self.canvas.bind("<Control-Button-5>", lambda e: self.set_zoom(self.zoom / 1.1))
         self.canvas.bind("<%s-MouseWheel>" % mod, lambda e: self.set_zoom(self.zoom * (1.1 if e.delta > 0 else 1 / 1.1)))
         self.root.bind("<%s-o>" % mod, lambda e: self.ask_open())
+        self.root.bind("<%s-O>" % mod, lambda e: self.ask_project())          # Shift + O: open a project
+        self.root.bind("<%s-w>" % mod, lambda e: self.close_current())
+        self.root.bind("<Control-Tab>", lambda e: self.next_tab(1))
+        for seq in ("<Control-Shift-Tab>", "<Control-ISO_Left_Tab>"):     # the second keysym exists on X11 only
+            try:
+                self.root.bind(seq, lambda e: self.next_tab(-1))
+            except tk.TclError:
+                pass
         self.root.bind("<%s-comma>" % mod, lambda e: self.open_settings())
         self.root.bind("<%s-plus>" % mod, lambda e: self.set_zoom(self.zoom * 1.25))
         self.root.bind("<%s-equal>" % mod, lambda e: self.set_zoom(self.zoom * 1.25))
@@ -228,54 +283,75 @@ class App:
             self.open(p)
 
     def ask_project(self):
+        """Choose an Xcode project (the .xcodeproj or its folder); its storyboards and xibs appear in the project panel."""
         d = filedialog.askdirectory(title=t("dlg.project_title"))
         if d:
-            self.project = d
-            self.scan_project()
-            self.render()
-            if self.selected:
-                self.show_info(self.selected)
+            self.open_project(d)
 
-    def scan_project(self):
-        """Index images and source files of the project folder and link every connection to its source line."""
-        root = self.project or (ImageIndex.guess_root(self.sb.path) if self.sb else None)
-        if not root:
-            return
+    def _root_for(self, path):
+        """Folder whose images and sources belong to a document: the project folder, else the detected one."""
+        if self.project is not None and self.project.contains(path):
+            return self.project.root
+        return ImageIndex.guess_root(path)
+
+    def _load_indexes(self, root):
         self.root.config(cursor="watch")
         self.root.update_idletasks()
-        self.images.scan(root)
-        self.sources.scan(root)
-        if self.sb:
-            self.sources.attach(self.sb)
-        self.root.config(cursor="")
-        self.project_root = root
-        self.srcview.show_message(t("src.empty"))
-        self.update_status()
+        try:
+            return self.indexes.get(root)
+        finally:
+            self.root.config(cursor="")
+
+    def _reroot(self, doc):
+        """Point a document at the right folder (after a project was opened or closed) and link its sources again."""
+        root = self._root_for(doc.path)
+        if root == doc.root:
+            return
+        doc.root = root
+        doc.images, doc.sources = self._load_indexes(root)
+        doc.sources.attach(doc.sb)
+        if doc is self.doc:
+            self.images, self.sources, self.project_root = doc.images, doc.sources, root
+            self.update_status()
+            self.render()
+            if self.selected is not None:
+                self.show_info(self.selected)
+            self.srcview.show_message(t("src.empty"))
 
     def update_status(self):
         root = self.project_root
         if root:
             self.status.config(text=t("toolbar.sources_status", images=len(self.images.best),
                                       sources=self.sources.file_count, folder=os.path.basename(root) or root))
+        else:
+            self.status.config(text="")
 
     def open(self, path):
+        """Open a storyboard / xib in a tab (an already open file is just brought to the front)."""
+        path = os.path.abspath(path)
+        existing = next((d for d in self.docs if d.path == path), None)
+        if existing is not None:
+            self.activate(existing)
+            return existing
         try:
-            self.sb = Storyboard(path)
+            sb = Storyboard(path)
         except Exception as e:  # noqa: BLE001 - any parse problem is reported to the user
             messagebox.showerror(t("err.title"), t("err.load_failed", error=e))
-            return
-        self.root.title("%s — %s" % (t("app.title"), os.path.basename(path)))
-        self.scene = None
-        self.selected = None
-        self.scan_project()
-        self.fill_tree()
-        if self.sb.scenes:
-            sc = self.sb.scenes[0]
-            self.select(sc.children[0] if sc.children else sc)
+            return None
+        root = self._root_for(path)
+        images, sources = self._load_indexes(root)
+        sources.attach(sb)
+        doc = Document(path, sb, root, images, sources)
+        self.docs.append(doc)
+        self.tabs.add(doc.path, doc.title)
+        self.activate(doc)
+        return doc
 
     def fill_tree(self):
         self.tree.delete(*self.tree.get_children())
         self.iid2node = {}
+        if self.sb is None:
+            return
 
         def ins(parent_iid, n):
             iid = "n%d" % len(self.iid2node)
@@ -288,6 +364,157 @@ class App:
 
         for sc in self.sb.scenes:
             ins("", sc)
+
+    # ------------------------------------------------------------------ documents (tabs)
+    def _save_state(self):
+        if self.doc is not None:
+            self.doc.scene, self.doc.selected = self.scene, self.selected
+
+    def activate(self, doc):
+        """Make ``doc`` the active document: restore its scene and selection."""
+        self._save_state()
+        self.doc, self.sb = doc, doc.sb
+        self.scene, self.selected = doc.scene, doc.selected
+        self.images, self.sources, self.project_root = doc.images, doc.sources, doc.root
+        self._hover_key = None
+        self.root.title("%s — %s" % (t("app.title"), doc.title))
+        self.tabs.activate(doc.path)
+        self.fill_tree()
+        self.update_status()
+        self.srcview.show_message(t("src.empty"))
+        if self.scene is None:
+            if doc.sb.scenes:
+                sc = doc.sb.scenes[0]
+                self.select(sc.children[0] if sc.children else sc)
+        else:
+            self.render()
+            if self.selected is not None:
+                self.highlight(self.selected)
+                self.show_info(self.selected)
+                self.pick_source(self.selected)
+        self._sync_project_selection()
+
+    def close_doc(self, doc):
+        """Close a tab; the neighbouring document becomes active (or the empty view is shown)."""
+        if doc not in self.docs:
+            return
+        index = self.docs.index(doc)
+        was_active = doc is self.doc
+        self.docs.remove(doc)
+        self.tabs.remove(doc.path)
+        if not was_active:
+            return
+        self.doc = None
+        if self.docs:
+            self.activate(self.docs[min(index, len(self.docs) - 1)])
+        else:
+            self.show_empty()
+
+    def close_current(self):
+        if self.doc is not None:
+            self.close_doc(self.doc)
+
+    def next_tab(self, step=1):
+        if len(self.docs) > 1 and self.doc is not None:
+            self.activate(self.docs[(self.docs.index(self.doc) + step) % len(self.docs)])
+
+    def _tab_selected(self, key):
+        doc = next((d for d in self.docs if d.path == key), None)
+        if doc is not None and doc is not self.doc:
+            self.activate(doc)
+
+    def _tab_closed(self, key):
+        doc = next((d for d in self.docs if d.path == key), None)
+        if doc is not None:
+            self.close_doc(doc)
+
+    def show_empty(self):
+        """The view without any open document."""
+        self.doc = self.sb = self.scene = self.selected = None
+        self.boxes, self.drawn, self._hover_key = {}, [], None
+        self.project_root = None
+        self.iid2node = {}
+        self.tree.delete(*self.tree.get_children())
+        pal = Pal(self.settings.dark, self.settings.theme, self.settings.accent)
+        c = self.canvas
+        c.delete("all")
+        c.configure(bg=pal.hex(pal.canvas), scrollregion=(0, 0, 1, 1))
+        c.create_text(40, 40, anchor="nw", fill=pal.hex(pal.text2), font=(self.fam, 12), text=t("canvas.empty"))
+        for tr in (self.conn_tree, self.scene_tree):
+            self.fill_conn_tree(tr, [])
+        self.srcview.show_message(t("src.empty"))
+        self.status.config(text="")
+        self.root.title(t("app.title"))
+        self._update_theme_label()
+
+    # ------------------------------------------------------------------ project panel
+    def open_project(self, path):
+        """Open an Xcode project: list its storyboard / xib files in the project panel."""
+        try:
+            project = Project.from_path(path).scan()
+        except (OSError, ValueError) as e:
+            messagebox.showerror(t("err.title"), t("err.project_failed", error=e))
+            return None
+        self.project = project
+        self.filter_entry.delete(0, "end")
+        self.fill_project_tree()
+        for doc in self.docs:
+            self._reroot(doc)
+        self._sync_project_selection()
+        return project
+
+    def close_project(self):
+        self.project = None
+        self.fill_project_tree()
+        for doc in self.docs:
+            self._reroot(doc)
+
+    def fill_project_tree(self):
+        tr = self.proj_tree
+        tr.delete(*tr.get_children())
+        self.proj_iid2path, self.path2proj_iid = {}, {}
+        if self.project is None:
+            self.proj_header.config(text=t("proj.title"))
+            self.proj_hint.config(text=t("proj.empty"))
+            return
+        query = self.filter_entry.get().strip()
+        top = self.project.filter(query)
+
+        def ins(parent_iid, item, depth):
+            iid = "p%d" % len(self.proj_iid2path)
+            self.proj_iid2path[iid] = item.path
+            if not item.is_dir:
+                self.path2proj_iid[item.path] = iid
+            tr.insert(parent_iid, "end", iid=iid, text=item.name, open=bool(query) or depth < 3,
+                      tags=("dir" if item.is_dir else "file",))
+            for child in item.children:
+                ins(iid, child, depth + 1)
+
+        for child in top.children:
+            ins("", child, 0)
+        self.proj_header.config(text=t("proj.header", name=self.project.name, count=len(self.project.files)))
+        self.proj_hint.config(text="" if self.project.files else t("proj.no_files"))
+
+    def _sync_project_selection(self):
+        """Select the active document in the project tree (without opening it again)."""
+        if self.project is None or self.doc is None:
+            return
+        iid = self.path2proj_iid.get(self.doc.path)
+        if iid:
+            self._busy = True
+            try:
+                self.proj_tree.selection_set(iid)
+                self.proj_tree.see(iid)
+            finally:
+                self._busy = False
+
+    def on_project_select(self, _ev):
+        if self._busy:
+            return
+        sel = self.proj_tree.selection()
+        path = self.proj_iid2path.get(sel[0]) if sel else None
+        if path and os.path.isfile(path):
+            self.open(path)
 
     # ------------------------------------------------------------------ drawing
     def set_zoom(self, z):
@@ -400,7 +627,7 @@ class App:
         if lines is None:
             self.srcview.show_message(t("src.missing", path=path))
             return
-        marked = self.sources.by_file.get(path, {})
+        marked = self.sb.source_marks.get(path, {}) if self.sb is not None else {}
         self.srcview.show(path, self.display_path(path), lines, marked, line)
 
     def pick_source(self, n):
@@ -477,7 +704,8 @@ class App:
         self.hover_conns(list(n.out) + list(n.inc), node=n)
 
     def conns_for_line(self, path, line):
-        return list(self.sources.by_file.get(path, {}).get(line, []))
+        marks = self.sb.source_marks if self.sb is not None else {}
+        return list(marks.get(path, {}).get(line, []))
 
     def on_src_hover(self, line):
         if line is None:
@@ -629,21 +857,28 @@ class App:
             self._dialog = SettingsDialog(self)
 
     def rebuild(self):
-        """Rebuild the whole window (used after the language changed)."""
+        """Rebuild the whole window (used after the language changed); tabs, project and selection are kept."""
         keep = [self._dialog.win] if self._dialog is not None else []
         for w in list(self.root.winfo_children()):
             if w not in keep:
                 w.destroy()
         self._build_ui()
-        self.root.title(t("app.title") + (" — " + os.path.basename(self.sb.path) if self.sb else ""))
-        if self.sb:
-            self.fill_tree()
-            self.update_status()
-            self.render()
-            if self.selected is not None:
-                self.show_info(self.selected)
-                if self.selected.iid:
-                    self.tree.selection_set(self.selected.iid)
+        for d in self.docs:
+            self.tabs.add(d.path, d.title)
+        self.fill_project_tree()
+        if self.doc is None:
+            self.show_empty()
+            return
+        self.tabs.activate(self.doc.path)
+        self.root.title("%s — %s" % (t("app.title"), self.doc.title))
+        self.fill_tree()
+        self.update_status()
+        self.render()
+        if self.selected is not None:
+            self.show_info(self.selected)
+            if self.selected.iid:
+                self.tree.selection_set(self.selected.iid)
+        self._sync_project_selection()
 
     def _update_theme_label(self):
         th = get_theme(self.settings.theme)

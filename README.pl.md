@@ -23,6 +23,8 @@ Powstało przy przenoszeniu aplikacji macOS / iOS na Linuxa, gdzie nie ma Interf
 ## Funkcje
 
 - **Storyboardy i XIB-y.** `.storyboard` (wiele scen) oraz `.xib` (okna, widoki, *File's Owner*, *First Responder*) – macOS i iOS.
+- **Projekty i zakładki.** **Projekt…** otwiera projekt Xcode we własnym panelu, który wypisuje tylko jego storyboardy i xiby (z filtrem);
+  każdy otwarty plik dostaje zakładkę na pasku nad obszarem roboczym. Zob. [Projekty i zakładki](#projekty-i-zakładki).
 - **Powiązanie ze źródłem.** Każdy outlet, akcja i segue jest dopasowywany do linii kodu, która go deklaruje
   (Swift, Objective-C, a także metody w Java / Kotlin / C# / Python / C++). Tabele połączeń mają kolumny **Plik** i **Linia**,
   a **podgląd źródła** pokazuje plik ze wszystkimi liniami połączeń podkreślonymi.
@@ -73,9 +75,30 @@ Galeria wszystkich wyglądów jest w [README.md](README.md#menu-bar).
   źródła, bo metodę dostarcza AppKit.
 - Drzewo pokazuje `menuItem "Quit My App" [Cmd+Q]` oraz `menuItem (separator)`; `--dump` drukuje to samo.
 
+## Projekty i zakładki
+
+- **Zakładki.** Każdy otwarty storyboard lub xib dostaje **zakładkę** na pasku nad obszarem roboczym. Zakładka pamięta scenę i zaznaczenie,
+  więc możesz porównywać pliki bez gubienia miejsca. Kliknij zakładkę, aby przełączyć; **×** (albo środkowy przycisk myszy, albo `Ctrl+W`)
+  ją zamyka, a `Ctrl+Tab` / `Ctrl+Shift+Tab` przełączają kolejne zakładki. Otwarcie pliku, który już jest otwarty, tylko wysuwa jego zakładkę.
+  (Na macOS skróty używają `⌘` zamiast `Ctrl`, poza `Ctrl+Tab`.)
+- **Otwórz…** otwiera pojedynczy storyboard lub xib w nowej zakładce.
+- **Projekt…** (`Ctrl+Shift+O`) otwiera **projekt Xcode**: wskaż `.xcodeproj` (lub `.xcworkspace`) albo folder, w którym leży.
+  **Panel projektu** po lewej wypisuje pliki projektu **przefiltrowane do samych `.storyboard` i `.xib`** – foldery pojawiają się tylko wtedy,
+  gdy prowadzą do takiego pliku, foldery są pierwsze, wszystko posortowane po nazwie. Kliknij plik, aby otworzyć go w zakładce; pole
+  **Filtr** zawęża listę po nazwie pliku. Panel jest oddzielony od **drzewa scen** aktywnego dokumentu, które leży pod nim.
+- Folder projektu jest też miejscem, w którym szukane są obrazki i kod źródłowy, więc każdy dokument projektu pokazuje swoje obrazki
+  i dostaje powiązania **Plik / Linia**. Dokumenty spoza projektu działają dalej z folderem wykrytym wokół nich.
+  **×** obok nazwy projektu zamyka projekt (zakładki zostają).
+- Z wiersza poleceń `--project ŚCIEŻKA` (`.xcodeproj`, `.xcworkspace` lub folder) otwiera panel projektu, a nazwa pliku otwiera zakładkę:
+  `storyboard-viewer MyApp/Main.storyboard --project MyApp.xcodeproj`.
+- Przy wypisywaniu projektu pomijane są: `Pods`, `Carthage`, `node_modules`, `build`, `DerivedData`, foldery ukryte, `*.xcassets`,
+  `*.framework`, `*.xcframework`, `*.app`, `*.bundle` oraz skompilowane pliki `.storyboardc` / `.nib`.
+
 ## Okno programu
 
-- **Lewo:** drzewo scen (`↔` oznacza elementy z połączeniami).
+- **Góra:** pasek narzędzi, a pod nim **pasek zakładek** z otwartymi dokumentami.
+- **Lewo, góra:** **panel projektu** (projekt Xcode, filtr, tylko storyboardy i xiby). **Lewo, dół:** **drzewo scen** aktywnego dokumentu
+  (`↔` oznacza elementy z połączeniami).
 - **Środek:** wyrenderowana scena. Pomarańczowe przerywane ramki to elementy z połączeniami (przełącznik *Połączenia*).
   Zaznaczony element: niebieska ramka, **zielona** = na co wskazuje, **fioletowa** = kto na niego wskazuje.
   Najechanie: **żółte** ramki i strzałki między połączonymi elementami.
@@ -86,8 +109,8 @@ Galeria wszystkich wyglądów jest w [README.md](README.md#menu-bar).
 
 ### Powiązanie ze źródłem
 
-Folder projektu wybierasz przyciskiem **Projekt…** (lub `--project DIR`). Domyślnie jest wykrywany: najbliższy folder nadrzędny
-pliku, w którym leży `.xcodeproj`, `.xcworkspace` lub `.xcassets`. Pliki źródłowe są indeksowane (nazwa klasy → pliki),
+Projekt Xcode otwierasz przyciskiem **Projekt…** (lub `--project ŚCIEŻKA`): jego folder to miejsce, w którym szukane są obrazki i kod
+źródłowy. Bez projektu folder jest wykrywany: najbliższy folder nadrzędny pliku, w którym leży `.xcodeproj`, `.xcworkspace` lub `.xcassets`. Pliki źródłowe są indeksowane (nazwa klasy → pliki),
 a każde połączenie jest wyszukiwane w klasie, do której należy:
 
 | Połączenie | Szukane w | Wzorzec |
@@ -136,7 +159,7 @@ pip install . && storyboard-viewer Main.storyboard             # zainstalowany j
 ```bash
 storyboard-viewer MyApp/Base.lproj/Main.storyboard             # okno
 storyboard-viewer PreferencesWindow.xib                        # XIB też
-storyboard-viewer Main.storyboard --project ~/Projects/MyApp   # inny folder projektu
+storyboard-viewer Main.storyboard --project ~/Projects/MyApp   # otwórz projekt Xcode (panel) i plik (zakładka)
 
 storyboard-viewer --list-themes                                # dostępne wyglądy
 storyboard-viewer Main.storyboard --dump                       # drzewo widoków i połączenia jako tekst

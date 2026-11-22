@@ -63,6 +63,13 @@ class ReadmeTests(unittest.TestCase):
         for name in ("bigsur-cascade.png", "tahoe-dark.png"):
             self.assertTrue(os.path.exists(os.path.join(ROOT, "docs", "menus", name)), name)
 
+    def test_projects_and_tabs_are_documented_in_both_readmes(self):
+        for name, heading in (("README.md", "## Projects and tabs"), ("README.pl.md", "## Projekty i zakładki")):
+            text = read(name)
+            self.assertIn(heading, text, name)
+            for word in (".xcodeproj", ".storyboard", ".xib", "Ctrl+W", "Ctrl+Tab", "Ctrl+Shift+O"):
+                self.assertIn(word, text, (name, word))
+
     def test_menu_bar_is_documented_in_both_readmes(self):
         for name in ("README.md", "README.pl.md"):
             text = read(name)

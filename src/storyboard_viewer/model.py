@@ -144,6 +144,7 @@ class Storyboard:
         root = ET.parse(path).getroot()
         self.is_mac = "CocoaTouch" not in (root.get("type") or "")
         self.nodes, self.scenes, self.res = {}, [], {}
+        self.source_marks = {}        # path -> {line: [Conn]}, filled by SourceIndex.attach()
         res = root.find("resources")
         if res is not None:
             for im in res.iter("image"):

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0
+- **Tabs**: every opened storyboard / xib gets a tab in a new bar above the work area. Tabs remember their scene and selection; close
+  with ×, middle click or `Ctrl+W`; `Ctrl+Tab` / `Ctrl+Shift+Tab` switch; opening an already open file just activates its tab.
+- **Project panel**: **Project…** now opens an **Xcode project** (`.xcodeproj`, `.xcworkspace` or its folder). A separate panel lists the
+  project's files **filtered to `.storyboard` and `.xib`**, with a name filter; clicking a file opens it in a tab. The scene tree of the
+  active document is shown below it. (Before, **Project…** only chose a folder for images and sources.)
+- The project folder is the root for images and source linking of all its documents; documents outside it keep their detected folder.
+  Indexes are cached per folder and shared by the documents of a project.
+- `--project` accepts a `.xcodeproj` / `.xcworkspace` / folder: it opens the project panel in the GUI and is the indexed folder for `--dump` / `--png`.
+- New modules `project.py`, `document.py`, `tabbar.py`; the empty window shows a hint; 70 new tests.
+
 ## 1.4.0
 - **Step-by-step guide for Windows, Linux and macOS**: `docs/INSTALL.md` (English) and `docs/INSTALL.pl.md` (Polish) – requirements,
   per-system installation, several ways to run, settings locations, environment variables, troubleshooting, headless / WSL use.

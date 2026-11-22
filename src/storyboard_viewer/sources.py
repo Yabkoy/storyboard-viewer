@@ -164,6 +164,7 @@ class SourceIndex:
     def attach(self, sb):
         """Fill ``conn.refs`` for every connection of the document. Returns the number of connections with a source."""
         self.by_file = {}
+        sb.source_marks = self.by_file          # the document keeps its own view (indexes may be shared by several documents)
         linked = 0
         for node in sb.nodes.values():
             for conn in node.out:

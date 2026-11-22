@@ -248,7 +248,9 @@ storyboard-viewer MainMenu.xib --png menu.png --open-menu File
 ```
 
 - Folder projektu jest wykrywany automatycznie (najbliższy folder nadrzędny z `.xcodeproj`, `.xcworkspace` lub `.xcassets`).
-  Gdy brakuje obrazków albo linii źródła, wskaż folder przyciskiem **Projekt…** (lub `--project`).
+  Gdy brakuje obrazków albo linii źródła, otwórz swój projekt przyciskiem **Projekt…** (lub `--project`).
+- **Otwórz…** otwiera jeden plik w zakładce; **Projekt…** otwiera projekt Xcode (`.xcodeproj` albo jego folder) i wypisuje jego storyboardy i xiby
+  w panelu projektu – kliknij jeden, aby otworzyć go w zakładce.
 - Cały wygląd (motyw, jasny / ciemny, akcent, ramka okna, język) jest w **Ustawieniach…**.
 - Wszystkie funkcje i opcje opisuje główny [README](../README.pl.md).
 
@@ -288,7 +290,7 @@ systemowe i użytkownika foldery fontów; Linux pyta fontconfig. Gdy font nie ma
 | Rozmyte okno na Windows | Program sam włącza świadomość DPI; upewnij się, że używasz aktualnego Pythona (3.9+). |
 | Tekst wygląda prosto albo jest bardzo mały | Zainstaluj font taki jak Inter lub ustaw `STORYBOARD_VIEWER_FONT`; użyj przycisków powiększenia. |
 | Skróty menu jako `Cmd+Q` zamiast `⌘Q` | Wybrany font nie ma glifu ⌘ – to nieszkodliwe; ustaw `STORYBOARD_VIEWER_FONT` na font, który go ma. |
-| Brak obrazków w podglądzie / puste kolumny Plik i Linia | Nie znaleziono folderu projektu. Wskaż go przyciskiem **Projekt…** (lub `--project DIR`). |
+| Brak obrazków w podglądzie / puste kolumny Plik i Linia | Nie znaleziono folderu projektu. Otwórz swój projekt Xcode przyciskiem **Projekt…** (lub `--project ŚCIEŻKA`). |
 | Interfejs w złym języku | Ustawienia → Język albo `--lang pl`. |
 | Dziwne znaki w konsoli na Windows | `chcp 65001` albo ustaw `PYTHONIOENCODING=utf-8`. |
 | Okno jest większe niż ekran | Zmaksymalizuj lub przesuń okno; podgląd się przewija. Dla mniejszych scen użyj przycisków powiększenia. |

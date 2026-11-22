@@ -9,7 +9,7 @@ from unittest import mock
 
 from storyboard_viewer import i18n
 from storyboard_viewer.i18n import t
-from support import MAC, PROJECT, english, needs_pil
+from support import MAC, PROJECT, ROOT, english, needs_pil
 
 XIB = os.path.join(os.path.dirname(MAC), "PreferencesWindow.xib")
 SWIFT = os.path.join(PROJECT, "MacApp", "MainViewController.swift")
@@ -33,10 +33,11 @@ def fresh(*_a, **_k):
 
 def fake_tk():
     m = mock.MagicMock()
-    for name in ("Canvas", "Text", "Frame", "PhotoImage", "PanedWindow", "Toplevel"):
+    for name in ("Canvas", "Text", "Frame", "Label", "PhotoImage", "PanedWindow", "Toplevel"):
         setattr(m, name, mock.MagicMock(side_effect=fresh))
     for name in ("Treeview", "Label", "Notebook", "Button", "Checkbutton", "Combobox", "Radiobutton", "Scrollbar"):
         setattr(m.ttk, name, mock.MagicMock(side_effect=fresh))
+    m.ttk.Entry = mock.MagicMock(side_effect=lambda *a, **k: mock.MagicMock(**{"get.return_value": ""}))
     m.BooleanVar = m.StringVar = m.DoubleVar = FakeVar
     m.TclError = Exception
     m.font.families.return_value = ["DejaVu Sans"]
@@ -68,7 +69,7 @@ class GuiBase(unittest.TestCase):
         patcher = mock.patch.dict(sys.modules, mods)
         patcher.start()
         self.addCleanup(patcher.stop)
-        for name in ("storyboard_viewer.gui", "storyboard_viewer.sourceview"):
+        for name in ("storyboard_viewer.gui", "storyboard_viewer.sourceview", "storyboard_viewer.tabbar"):
             sys.modules.pop(name, None)
             self.addCleanup(sys.modules.pop, name, None)
         self.gui = importlib.import_module("storyboard_viewer.gui")
@@ -197,19 +198,6 @@ class SourceViewerTests(GuiBase):
         app.show_source(SWIFT, 3)
         self.assertIsNone(app.srcview.path)
         app.srcview.text.insert.assert_called_with("1.0", t("src.missing", path=SWIFT))
-
-    def test_project_folder_can_be_changed(self):
-        app = self.app
-        with tempfile.TemporaryDirectory() as empty:
-            self.gui.filedialog.askdirectory.return_value = empty
-            app.ask_project()
-            self.assertEqual(app.project, empty)
-            self.assertEqual(app.sources.file_count, 0)
-            self.assertEqual(app.sb.nodes["B1"].out[0].refs, [])
-        self.gui.filedialog.askdirectory.return_value = PROJECT
-        app.ask_project()
-        self.assertTrue(app.sb.nodes["B1"].out[0].refs)
-        self.assertIn(os.path.basename(PROJECT), label_text(app.status))
 
     def test_objective_c_source_of_a_xib(self):
         app = self.app
@@ -401,6 +389,470 @@ class MenuBarGuiTests(GuiBase):
         texts = [c.kwargs["text"] for c in app.tree.insert.call_args_list]
         self.assertTrue(any('menuItem "Quit My App" [Cmd+Q]' in t_ for t_ in texts))
         self.assertTrue(any("(separator)" in t_ for t_ in texts))
+
+
+PROJECT_FILES = ["Main.storyboard", "MainMenu.xib", "PreferencesWindow.xib"]
+
+
+def inserted(tree):
+    """Texts of the rows inserted into a (mock) Treeview, in order."""
+    return [c.kwargs["text"] for c in tree.insert.call_args_list]
+
+
+class DocumentTabsTests(GuiBase):
+    def setUp(self):
+        super().setUp()
+        self.mac = os.path.abspath(MAC)
+        self.xib = os.path.abspath(XIB)
+        self.menu = os.path.join(os.path.dirname(self.mac), "MainMenu.xib")
+
+    def test_starts_with_one_tab_for_the_opened_file(self):
+        app = self.app
+        self.assertEqual(app.tabs.keys(), [self.mac])
+        self.assertEqual(app.tabs.active, self.mac)
+        self.assertEqual(app.tabs.title(self.mac), "Main.storyboard")
+        self.assertIs(app.doc, app.docs[0])
+
+    def test_opening_another_file_adds_a_tab(self):
+        app = self.app
+        app.open(XIB)
+        self.assertEqual(app.tabs.keys(), [self.mac, self.xib])
+        self.assertEqual(app.tabs.active, self.xib)
+        self.assertEqual(app.sb.kind, "xib")
+        self.assertEqual(len(app.docs), 2)
+
+    def test_opening_the_same_file_again_only_activates_it(self):
+        app = self.app
+        app.open(XIB)
+        doc = app.open(MAC)
+        self.assertEqual(len(app.docs), 2)
+        self.assertIs(app.doc, doc)
+        self.assertEqual(app.tabs.active, self.mac)
+
+    def test_switching_tabs_restores_scene_and_selection(self):
+        app = self.app
+        app.select(app.sb.nodes["B1"])
+        app.open(XIB)
+        self.assertEqual(app.sb.kind, "xib")
+        self.assertIsNot(app.selected, app.docs[0].sb.nodes["B1"])
+        app.tabs.click(self.mac)                                         # a click on the first tab
+        self.assertIs(app.doc, app.docs[0])
+        self.assertIs(app.scene, app.sb.scenes[1])
+        self.assertIs(app.selected, app.sb.nodes["B1"])
+        self.assertEqual(app.srcview.path, SWIFT)                         # the source of the selection is shown again
+        self.assertEqual(len(app.iid2node), len(app.sb.nodes))
+
+    def test_scene_tree_belongs_to_the_active_document(self):
+        app = self.app
+        app.open(XIB)
+        rows = inserted(app.tree)[-len(app.iid2node):]                       # the rows added for the active document
+        self.assertEqual(rows[0], "XIB: PreferencesWindow.xib")
+        app.tabs.click(self.mac)
+        rows = inserted(app.tree)[-len(app.iid2node):]
+        self.assertTrue(rows[0].startswith("Scene:"))
+        self.assertEqual(len(rows), len(app.sb.nodes))
+
+    def test_user_clicks_notify_but_code_activation_does_not(self):
+        app = self.app
+        calls = []
+        app.tabs.on_select = calls.append
+        app.tabs.activate(self.mac)
+        self.assertEqual(calls, [])
+        app.tabs.click(self.mac)
+        self.assertEqual(calls, [self.mac])
+
+    def test_closing_the_active_tab_activates_its_neighbour(self):
+        app = self.app
+        app.open(XIB)
+        app.open(self.menu)
+        app.tabs.activate(self.xib)
+        app._tab_selected(self.xib)
+        self.assertIs(app.doc.path == self.xib, True)
+        app.tabs.close(self.xib)                                         # the close button of the middle tab
+        self.assertEqual(app.tabs.keys(), [self.mac, self.menu])
+        self.assertEqual(app.doc.path, self.menu)                        # the tab that moved into its place
+        app.tabs.close(self.menu)
+        self.assertEqual(app.doc.path, self.mac)
+
+    def test_closing_an_inactive_tab_keeps_the_active_one(self):
+        app = self.app
+        app.open(XIB)
+        app.tabs.close(self.mac)
+        self.assertEqual([d.path for d in app.docs], [self.xib])
+        self.assertEqual(app.doc.path, self.xib)
+
+    def test_closing_the_last_tab_shows_the_empty_view(self):
+        app = self.app
+        app.canvas.create_text.reset_mock()
+        app.tabs.close(self.mac)
+        self.assertEqual((app.docs, app.doc, app.sb, app.scene, app.selected), ([], None, None, None, None))
+        self.assertEqual(app.tabs.keys(), [])
+        self.assertEqual(app.canvas.create_text.call_args.kwargs["text"], t("canvas.empty"))
+        self.assertEqual(app.conn_tree._rows, [])
+        self.assertIsNone(app.srcview.path)
+        app.canvas.delete.assert_any_call("all")
+
+    def test_application_without_a_file_starts_empty(self):
+        app = self.gui.App(mock.MagicMock(), settings_path=self.spath)
+        self.assertEqual((app.docs, app.doc), ([], None))
+        self.assertEqual(app.canvas.create_text.call_args.kwargs["text"], t("canvas.empty"))
+        self.assertEqual(app.tree.insert.call_count, 0)
+
+    def test_close_current_and_next_tab(self):
+        app = self.app
+        app.open(XIB)
+        app.open(self.menu)
+        app.next_tab(1)
+        self.assertEqual(app.doc.path, self.mac)                         # wraps around
+        app.next_tab(-1)
+        self.assertEqual(app.doc.path, self.menu)
+        app.close_current()
+        self.assertEqual(len(app.docs), 2)
+        app.close_current()
+        app.close_current()
+        app.close_current()                                              # nothing left: no error
+        self.assertEqual(app.docs, [])
+
+    def test_a_single_tab_does_not_cycle(self):
+        self.app.next_tab(1)
+        self.assertEqual(self.app.doc.path, self.mac)
+
+    def test_unreadable_file_creates_no_tab(self):
+        app = self.app
+        self.gui.messagebox.showerror.reset_mock()
+        with tempfile.NamedTemporaryFile("w", suffix=".storyboard", delete=False) as f:
+            f.write("<not xml")
+        self.addCleanup(os.unlink, f.name)
+        self.assertIsNone(app.open(f.name))
+        self.assertTrue(self.gui.messagebox.showerror.called)
+        self.assertEqual(len(app.docs), 1)
+        self.assertEqual(app.tabs.keys(), [self.mac])
+
+    def test_documents_of_one_folder_share_their_indexes(self):
+        app = self.app
+        app.open(XIB)
+        first, second = app.docs
+        self.assertIs(first.images, second.images)
+        self.assertIs(first.sources, second.sources)
+        self.assertIsNot(first.sb, second.sb)
+
+    def test_every_document_has_its_own_source_links(self):
+        app = self.app
+        app.open(XIB)
+        marks = [d.sb.source_marks for d in app.docs]
+        self.assertTrue(all(marks))
+        self.assertNotEqual(set(marks[0]), set(marks[1]))                 # Swift sources vs. Objective-C sources
+
+    def test_tabs_survive_a_language_change(self):
+        app = self.app
+        app.open(XIB)
+        app.apply_settings(self.cfg.Settings(language="pl"))
+        self.assertEqual(app.tabs.keys(), [self.mac, self.xib])
+        self.assertEqual(app.tabs.active, self.xib)
+        self.assertEqual(app.doc.path, self.xib)
+        self.assertTrue(app.drawn)
+
+    def test_empty_window_survives_a_language_change(self):
+        app = self.app
+        app.close_current()
+        app.apply_settings(self.cfg.Settings(language="de"))
+        self.assertEqual(app.canvas.create_text.call_args.kwargs["text"], t("canvas.empty"))
+
+    def test_window_title_follows_the_active_tab(self):
+        app = self.app
+        app.open(XIB)
+        self.assertEqual(app.root.title.call_args.args[0], "Storyboard Viewer — PreferencesWindow.xib")
+        app.tabs.click(self.mac)
+        self.assertEqual(app.root.title.call_args.args[0], "Storyboard Viewer — Main.storyboard")
+        app.close_current()
+        app.close_current() if app.docs else None
+        self.assertEqual(app.root.title.call_args.args[0], "Storyboard Viewer")
+
+    def test_tab_shortcuts_are_bound(self):
+        bound = [c.args[0] for c in self.app.root.bind.call_args_list]
+        for seq in ("<Control-w>", "<Control-Tab>", "<Control-Shift-Tab>", "<Control-O>"):
+            self.assertIn(seq, bound, seq)
+        with mock.patch.object(self.gui.osutil, "modifier_key", return_value="Command"):
+            mac_app = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath)
+        bound = [c.args[0] for c in mac_app.root.bind.call_args_list]
+        self.assertIn("<Command-w>", bound)
+        self.assertIn("<Command-O>", bound)
+
+    def test_unknown_keysyms_do_not_break_the_window(self):
+        root = mock.MagicMock()
+
+        def bind(seq, _callback):
+            if "ISO_Left_Tab" in seq:
+                raise self.tk.TclError("bad event type or keysym")
+
+        root.bind.side_effect = bind
+        app = self.gui.App(root, MAC, settings_path=self.spath)
+        self.assertEqual(len(app.docs), 1)
+
+    def test_hover_state_is_reset_when_the_tab_changes(self):
+        app = self.app
+        app.hover_node(app.sb.nodes["B1"])
+        self.assertIsNotNone(app._hover_key)
+        app.open(XIB)
+        self.assertIsNone(app._hover_key)
+
+
+class ProjectPanelTests(GuiBase):
+    def setUp(self):
+        super().setUp()
+        self.gui.filedialog.askdirectory.return_value = PROJECT
+
+    def open_example(self):
+        self.app.ask_project()
+        return self.app.project
+
+    def test_project_panel_is_empty_until_a_project_is_opened(self):
+        app = self.app
+        self.assertIsNone(app.project)
+        self.assertEqual(label_text(app.proj_header), t("proj.title"))
+        self.assertEqual(label_text(app.proj_hint), t("proj.empty"))
+        self.assertEqual(inserted(app.proj_tree), [])
+
+    def test_choosing_a_project_lists_only_its_storyboards_and_xibs(self):
+        project = self.open_example()
+        self.assertEqual(project.name, "MacApp")
+        self.assertEqual(inserted(self.app.proj_tree), ["MacApp", "Base.lproj"] + PROJECT_FILES)
+        self.assertEqual(label_text(self.app.proj_header), "MacApp · 3 files")
+        self.assertEqual(label_text(self.app.proj_hint), "")
+        self.assertFalse(any(name.endswith((".swift", ".png", ".h", ".m")) for name in inserted(self.app.proj_tree)))
+
+    def test_cancelling_the_dialog_changes_nothing(self):
+        self.gui.filedialog.askdirectory.return_value = ""
+        self.app.ask_project()
+        self.assertIsNone(self.app.project)
+
+    def test_xcodeproj_bundle_can_be_chosen(self):
+        self.gui.filedialog.askdirectory.return_value = os.path.join(PROJECT, "MacApp.xcodeproj")
+        self.app.ask_project()
+        self.assertEqual(self.app.project.name, "MacApp")
+        self.assertEqual(os.path.realpath(self.app.project.root), os.path.realpath(PROJECT))
+        self.assertEqual(len(self.app.project.files), 3)
+
+    def test_selecting_a_file_opens_it_in_a_tab(self):
+        app = self.app
+        self.open_example()
+        path = os.path.join(PROJECT, "MacApp", "Base.lproj", "PreferencesWindow.xib")
+        iid = app.path2proj_iid[path]
+        app.proj_tree.selection = lambda: [iid]
+        app.on_project_select(None)
+        self.assertEqual(app.doc.path, os.path.abspath(path))
+        self.assertEqual(app.tabs.keys()[-1], os.path.abspath(path))
+        self.assertEqual(app.sb.kind, "xib")
+        app.on_project_select(None)                                       # selecting it again does not duplicate the tab
+        self.assertEqual(len(app.docs), 2)
+
+    def test_selecting_a_folder_opens_nothing(self):
+        app = self.app
+        self.open_example()
+        folder = next(i for i, p in app.proj_iid2path.items() if os.path.isdir(p))
+        app.proj_tree.selection = lambda: [folder]
+        app.on_project_select(None)
+        self.assertEqual(len(app.docs), 1)
+
+    def test_active_tab_is_selected_in_the_project_tree_without_reopening(self):
+        app = self.app
+        self.open_example()
+        app.proj_tree.selection_set.reset_mock()
+        app.open(os.path.join(PROJECT, "MacApp", "Base.lproj", "MainMenu.xib"))
+        iid = app.path2proj_iid[os.path.join(PROJECT, "MacApp", "Base.lproj", "MainMenu.xib")]
+        app.proj_tree.selection_set.assert_called_with(iid)
+        app.proj_tree.see.assert_called_with(iid)
+        self.assertEqual(len(app.docs), 2)
+        self.assertFalse(app._busy)
+
+    def test_filter_narrows_the_list(self):
+        app = self.app
+        self.open_example()
+        app.proj_tree.insert.reset_mock()
+        app.filter_entry.get = lambda: "menu"
+        app.fill_project_tree()
+        self.assertEqual(inserted(app.proj_tree), ["MacApp", "Base.lproj", "MainMenu.xib"])
+        app.proj_tree.insert.reset_mock()
+        app.filter_entry.get = lambda: "zzz"
+        app.fill_project_tree()
+        self.assertEqual(inserted(app.proj_tree), [])
+        self.assertEqual(label_text(app.proj_header), "MacApp · 3 files")
+
+    def test_filter_is_cleared_for_a_new_project(self):
+        app = self.app
+        self.open_example()
+        app.filter_entry.delete.reset_mock()
+        self.open_example()
+        app.filter_entry.delete.assert_called_with(0, "end")
+
+    def test_filter_typing_is_wired_to_the_entry(self):
+        keys = [c.args[0] for c in self.app.filter_entry.bind.call_args_list]
+        self.assertIn("<KeyRelease>", keys)
+
+    def test_project_folder_becomes_the_root_of_open_documents(self):
+        app = self.app
+        before = app.doc.root                                             # detected folder (has Assets.xcassets)
+        self.open_example()
+        self.assertEqual(os.path.realpath(app.doc.root), os.path.realpath(PROJECT))
+        self.assertNotEqual(os.path.realpath(before), os.path.realpath(app.doc.root))
+        self.assertTrue(app.sb.nodes["B1"].out[0].refs)                   # sources were linked again
+        self.assertEqual(label_text(app.status).split("(")[-1].rstrip(")"), "MacApp")
+        self.assertEqual(app.display_path(SWIFT), os.path.join("MacApp", "MainViewController.swift"))
+
+    def test_documents_opened_later_use_the_project_folder(self):
+        app = self.app
+        self.open_example()
+        app.open(XIB)
+        self.assertEqual(os.path.realpath(app.doc.root), os.path.realpath(PROJECT))
+        self.assertIs(app.docs[0].sources, app.docs[1].sources)
+
+    def test_files_outside_the_project_keep_their_own_root(self):
+        app = self.app
+        self.open_example()
+        with tempfile.TemporaryDirectory() as other:
+            copy = os.path.join(other, "Other.storyboard")
+            with open(MAC, encoding="utf-8") as src, open(copy, "w", encoding="utf-8") as dst:
+                dst.write(src.read())
+            app.open(copy)
+            self.assertEqual(os.path.realpath(app.doc.root), os.path.realpath(other))
+
+    def test_closing_the_project_keeps_the_tabs(self):
+        app = self.app
+        self.open_example()
+        app.open(XIB)
+        app.close_project()
+        self.assertIsNone(app.project)
+        self.assertEqual(len(app.docs), 2)
+        self.assertEqual(label_text(app.proj_header), t("proj.title"))
+        self.assertEqual(label_text(app.proj_hint), t("proj.empty"))
+        self.assertNotEqual(os.path.realpath(app.doc.root), os.path.realpath(PROJECT))      # detected folder again
+
+    def test_invalid_project_shows_an_error(self):
+        app = self.app
+        self.gui.messagebox.showerror.reset_mock()
+        self.assertIsNone(app.open_project("/no/such/folder"))
+        self.assertTrue(self.gui.messagebox.showerror.called)
+        self.assertIn("Could not open the project", self.gui.messagebox.showerror.call_args.args[1])
+        self.assertIsNone(app.project)
+
+    def test_project_without_interface_files(self):
+        with tempfile.TemporaryDirectory() as empty:
+            self.app.open_project(empty)
+            self.assertEqual(label_text(self.app.proj_hint), t("proj.no_files"))
+            self.assertEqual(inserted(self.app.proj_tree), [])
+
+    def test_project_can_be_given_to_the_constructor(self):
+        app = self.gui.App(mock.MagicMock(), project=PROJECT, settings_path=self.spath)
+        self.assertEqual(app.project.name, "MacApp")
+        self.assertEqual(app.docs, [])
+        app2 = self.gui.App(mock.MagicMock(), MAC, project=PROJECT, settings_path=self.spath)
+        self.assertEqual(len(app2.docs), 1)
+        self.assertEqual(os.path.realpath(app2.doc.root), os.path.realpath(PROJECT))
+        self.assertIn(os.path.abspath(MAC), app2.path2proj_iid)
+
+    def test_project_panel_survives_a_language_change(self):
+        app = self.app
+        self.open_example()
+        app.apply_settings(self.cfg.Settings(language="pl"))
+        self.assertIsNotNone(app.project)
+        self.assertEqual(label_text(app.proj_header), "MacApp · plików: 3")
+        self.assertEqual(inserted(app.proj_tree), ["MacApp", "Base.lproj"] + PROJECT_FILES)
+
+    def test_project_button_opens_the_project_chooser(self):
+        buttons = {c.kwargs.get("text"): c.kwargs.get("command") for c in self.gui.ttk.Button.call_args_list}
+        self.assertEqual(buttons[t("toolbar.project")].__func__, self.gui.App.ask_project)
+        self.assertEqual(buttons[t("toolbar.open")].__func__, self.gui.App.ask_open)
+
+    def test_open_button_still_opens_a_single_file(self):
+        self.gui.filedialog.askopenfilename.return_value = XIB
+        self.app.ask_open()
+        self.assertEqual(self.app.doc.path, os.path.abspath(XIB))
+        self.assertIsNone(self.app.project)
+
+
+class TabBarWidgetTests(GuiBase):
+    def make(self):
+        tabbar = sys.modules["storyboard_viewer.tabbar"]
+        events = []
+        bar = tabbar.TabBar(mock.MagicMock(), on_select=lambda k: events.append(("select", k)),
+                            on_close=lambda k: events.append(("close", k)))
+        return tabbar, bar, events
+
+    def test_add_ignores_duplicates_and_keeps_order(self):
+        _, bar, _ = self.make()
+        for key, title in (("a", "A.storyboard"), ("b", "B.xib"), ("a", "again")):
+            bar.add(key, title)
+        self.assertEqual(bar.keys(), ["a", "b"])
+        self.assertEqual(bar.title("a"), "A.storyboard")
+
+    def test_active_tab_is_painted(self):
+        tabbar, bar, _ = self.make()
+        bar.add("a", "A")
+        bar.add("b", "B")
+        bar.activate("b")
+        self.assertEqual(bar.active, "b")
+        bar._tabs["b"]["frame"].configure.assert_called_with(bg=tabbar.ACTIVE_BG)
+        bar._tabs["a"]["frame"].configure.assert_called_with(bg=tabbar.IDLE_BG)
+        bar.activate("missing")
+        self.assertEqual(bar.active, "b")
+
+    def test_user_actions_notify_the_owner(self):
+        _, bar, events = self.make()
+        bar.add("a", "A")
+        bar.click("a")
+        bar.close("a")
+        self.assertEqual(events, [("select", "a"), ("close", "a")])
+
+    def test_activate_does_not_notify(self):
+        _, bar, events = self.make()
+        bar.add("a", "A")
+        bar.activate("a")
+        self.assertEqual(events, [])
+
+    def test_remove(self):
+        _, bar, _ = self.make()
+        bar.add("a", "A")
+        bar.add("b", "B")
+        bar.activate("a")
+        frame = bar._tabs["a"]["frame"]
+        bar.remove("a")
+        frame.destroy.assert_called_once_with()
+        self.assertEqual((bar.keys(), bar.active), (["b"], None))
+        bar.remove("a")                                                  # removing it twice is harmless
+        self.assertEqual(bar.keys(), ["b"])
+
+    def test_set_title(self):
+        _, bar, _ = self.make()
+        bar.add("a", "A")
+        bar.set_title("a", "Renamed")
+        self.assertEqual(bar.title("a"), "Renamed")
+        bar._tabs["a"]["label"].configure.assert_called_with(text="Renamed")
+        bar.set_title("nope", "x")
+
+    def test_mouse_bindings(self):
+        _, bar, events = self.make()
+        bar.add("a", "A")
+        tab = bar._tabs["a"]
+        for widget in (tab["frame"], tab["label"]):
+            keys = [c.args[0] for c in widget.bind.call_args_list]
+            self.assertIn("<Button-1>", keys)
+            self.assertIn("<Button-2>", keys)                            # middle click closes
+        handlers = {c.args[0]: c.args[1] for c in tab["label"].bind.call_args_list}
+        handlers["<Button-1>"](None)
+        handlers["<Button-2>"](None)
+        close_handlers = {c.args[0]: c.args[1] for c in tab["close"].bind.call_args_list}
+        close_handlers["<Button-1>"](None)
+        self.assertEqual(events, [("select", "a"), ("close", "a"), ("close", "a")])
+
+    def test_close_button_highlights_on_hover(self):
+        tabbar, bar, _ = self.make()
+        bar.add("a", "A")
+        close = bar._tabs["a"]["close"]
+        handlers = {c.args[0]: c.args[1] for c in close.bind.call_args_list}
+        handlers["<Enter>"](None)
+        close.configure.assert_called_with(fg=tabbar.CLOSE_HOVER)
+        handlers["<Leave>"](None)
+        close.configure.assert_called_with(fg=tabbar.IDLE_FG)
 
 
 class PlatformShortcutTests(GuiBase):

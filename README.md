@@ -23,6 +23,8 @@ reacts to the mouse. Built for porting macOS / iOS apps to Linux, where Interfac
 ## Features
 
 - **Storyboards and XIBs.** `.storyboard` (many scenes) and `.xib` (windows, views, *File's Owner*, *First Responder*) – macOS and iOS.
+- **Projects and tabs.** **Project…** opens an Xcode project in its own panel that lists only its storyboards and xibs (with a filter);
+  every opened file gets a tab in a bar above the work area. See [Projects and tabs](#projects-and-tabs).
 - **Source linking.** Every outlet, action and segue is matched with the line of code that declares it
   (Swift, Objective-C, and also Java / Kotlin / C# / Python / C++ methods). The connection tables have **File** and **Line** columns,
   and a **source viewer** shows the file with all connection lines underlined.
@@ -87,24 +89,48 @@ menu defined in a `.xib`) are drawn as drop-downs.
   Items that send an action to the *First Responder* (`terminate:`, `copy:` …) have no source, as the method is provided by AppKit.
 - The tree shows `menuItem "Quit My App" [Cmd+Q]` and `menuItem (separator)`; `--dump` prints the same.
 
+## Projects and tabs
+
+- **Tabs.** Every storyboard or xib you open gets a **tab** in the bar above the work area. A tab remembers its scene and its
+  selection, so you can compare files side by side without losing your place. Click a tab to switch, **×** (or a middle click,
+  or `Ctrl+W`) closes it, `Ctrl+Tab` / `Ctrl+Shift+Tab` cycle through the tabs. Opening a file that is already open simply brings its tab
+  to the front. (On macOS the shortcuts use `⌘` instead of `Ctrl`, except for `Ctrl+Tab`.)
+- **Open…** opens a single storyboard or xib in a new tab.
+- **Project…** (`Ctrl+Shift+O`) opens an **Xcode project**: choose the `.xcodeproj` (or `.xcworkspace`) or the folder that contains it.
+  The **project panel** on the left lists the project's files **filtered to `.storyboard` and `.xib` only** – folders appear only when
+  they lead to such a file, folders first, sorted by name. Click a file to open it in a tab; type in **Filter** to narrow the list by file
+  name. The panel is separate from the **scene tree** of the active document, which sits below it.
+- The project folder is also where images and source code are looked up, so every document of the project shows its images and gets
+  **File / Line** links. Documents that are not part of the project keep working with the folder detected around them.
+  **×** next to the project name closes the project (the tabs stay open).
+- From the command line `--project PATH` (a `.xcodeproj`, `.xcworkspace` or a folder) opens the project panel, and a file name opens a tab:
+  `storyboard-viewer MyApp/Main.storyboard --project MyApp.xcodeproj`.
+- Skipped when listing a project: `Pods`, `Carthage`, `node_modules`, `build`, `DerivedData`, hidden folders, `*.xcassets`,
+  `*.framework`, `*.xcframework`, `*.app`, `*.bundle`, compiled `.storyboardc` / `.nib` files.
+
 ## The window
 
 ```
-┌ Open…  Project…  − 100% +  ☑ Connections  Settings…   Big Sur – Sequoia · Light ──── Images: 1 · Source files: 4 ┐
-├────────────┬──────────────────────────────────┬───────────────────────────────────────────────────────────┤
-│ scene tree │                                  │ [Selected element] [All scene connections]                 │
-│  Scene: …  │      rendered scene              │  Element │ Type │ Property/event │ Target │ File │ Line     │
-│   view     │  (hover = highlight)             │  button  │ action │ touchUpInside │ … :: loginTapped: │ MainViewController.swift │ 16 │
-│    button  │                                  ├───────────────────────────────────────────────────────────┤
-│    …       │                                  │ Source: MainViewController.swift · line 16                 │
-│            │                                  │   7  @IBOutlet weak var loginField: NSTextField!  (underlined) │
-│            │                                  │  16  @IBAction func loginTapped(_ sender: Any) {  (underlined) │
-├────────────┴──────────────────────────────────┴───────────────────────────────────────────────────────────┤
-│ status bar: description of the hovered connection(s) with [File:line]                                      │
-└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Open…  Project…  − 100% +  ☑ Connections  Settings…   Big Sur – Sequoia · Light ──── Images: 1 · Source files: 5 ┐
+├ Main.storyboard × │ MainMenu.xib × │ PreferencesWindow.xib ×  ◄── tabs of the open documents ──────────────────────┤
+├─────────────┬─────────────────────────────────┬───────────────────────────────────────────────────────────────┤
+│ MacApp · 3  │                                 │ [Selected element] [All scene connections]                     │
+│ Filter: ___ │                                 │  Element │ Type │ Property/event │ Target │ File │ Line        │
+│  ▾ MacApp   │      rendered scene             │  button  │ action │ touchUpInside │ … :: loginTapped: │ … │ 16  │
+│   ▾ Base…   │  (hover = highlight)            ├───────────────────────────────────────────────────────────────┤
+│     Main…   │                                 │ Source: MainViewController.swift · line 16                     │
+│     Pref…   │                                 │   7  @IBOutlet weak var loginField: NSTextField!  (underlined) │
+│ Scenes      │                                 │  16  @IBAction func loginTapped(_ sender: Any) {  (underlined) │
+│  Scene: …   │                                 │                                                                │
+│   view …    │                                 │                                                                │
+├─────────────┴─────────────────────────────────┴───────────────────────────────────────────────────────────────┤
+│ status bar: description of the hovered connection(s) with [File:line]                                          │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Left:** the scene tree (`↔` marks elements with connections).
+- **Top:** the toolbar and, under it, the **tab bar** with the open documents.
+- **Left, top:** the **project panel** (Xcode project, filter, only storyboards and xibs). **Left, bottom:** the **scene tree** of the active
+  document (`↔` marks elements with connections).
 - **Middle:** the rendered scene. Orange dashed outlines mark elements that have connections (toggle: *Connections*).
   Select an element: blue outline, **green** = what it points at, **purple** = who points at it. Hover: **yellow** outlines and
   arrows between the connected elements.
@@ -115,8 +141,8 @@ menu defined in a `.xib`) are drawn as drop-downs.
 
 ### Source linking
 
-Choose the project folder with **Project…** (or `--project DIR`). By default the folder is detected: the nearest parent of the
-file that contains an `.xcodeproj`, `.xcworkspace` or `.xcassets`. Source files are indexed (class name → files), then every
+Open your Xcode project with **Project…** (or `--project PATH`): its folder is where images and source code are looked up. Without
+a project the folder is detected: the nearest parent of the file that contains an `.xcodeproj`, `.xcworkspace` or `.xcassets`. Source files are indexed (class name → files), then every
 connection is searched in the class that owns it:
 
 | Connection | Searched in | Pattern |
@@ -165,7 +191,7 @@ pip install . && storyboard-viewer Main.storyboard             # installed as a 
 ```bash
 storyboard-viewer MyApp/Base.lproj/Main.storyboard             # open the window
 storyboard-viewer PreferencesWindow.xib                        # XIBs too
-storyboard-viewer Main.storyboard --project ~/Projects/MyApp   # another project folder
+storyboard-viewer Main.storyboard --project ~/Projects/MyApp   # open the Xcode project (panel) and a file (tab)
 
 storyboard-viewer --list-themes                                # the available looks
 storyboard-viewer Main.storyboard --dump                       # view tree + connections as text
@@ -315,15 +341,18 @@ src/storyboard_viewer/
 ├── locales/        # en.py (reference), pl.py, de.py, es.py, fr.py
 ├── menubar.py      # drawing of the menu bar and drop-down menus (mixin of the Renderer)
 ├── menus.py        # menu helpers: main menu, items, key equivalents, finding items
+├── document.py     # Document (one tab) and IndexCache (indexes shared by the documents of a folder)
 ├── model.py        # Node, Conn, Storyboard (.storyboard and .xib parser)
 ├── painter.py      # theme-aware drawing primitives (Pillow)
+├── project.py      # Project: an Xcode project and its storyboard / xib files (project panel data)
 ├── renderer.py     # Renderer: scene layout and the d_<tag> controls
 ├── settings.py     # Settings: load/save ~/.config/storyboard-viewer/settings.json
 ├── sourceview.py   # source code viewer widget (line numbers, underline, hover)
 ├── sources.py      # SourceIndex: classes → files, connections → file:line
 ├── style.py        # palette (look × mode × accent), colors and fonts from the XML
+├── tabbar.py       # the tab strip of the open documents
 └── themes.py       # definitions of the 6 looks and the accents
-tests/              # unittest (run through pytest), 300+ tests
+tests/              # unittest (run through pytest), 370+ tests
 examples/MacApp/    # sample macOS project: storyboard, XIB, Swift and Objective-C sources, images
 scripts/            # run.sh (Linux, macOS) and run.bat (Windows) start scripts
 tools/              # screenshot generator
@@ -334,7 +363,7 @@ The tests cover: the parser (coordinates, connections, macOS and iOS `.xib`), co
 validation), the image index, **the source index (Swift, Objective-C, other languages, ranking, limits)**, the renderer (sizes, hit
 boxes, images, **every look × mode**, differences between looks, pinstripe, window radii, window lights, accents, **menu bar and drop-downs**), the CLI
 (including `--lang`), **translations (identical keys and placeholders in every language)**, and a GUI test on tkinter mocks
-(**File / Line columns, source viewer, hover in all directions, menu bar selection**, settings dialog, language switching) that runs without a display.
+(**tabs, project panel and its filter, File / Line columns, source viewer, hover in all directions, menu bar selection**, settings dialog, language switching) that runs without a display.
 
 A new control is a method `d_<tag>(self, n, b)` in `Renderer`; a new look is an entry in `THEMES`; a new language is a file in `locales/`.
 
