@@ -119,4 +119,9 @@ STRINGS = {
     "scenes.title": "Scenes",
     "canvas.empty": "Open a storyboard or xib with “Open…”\nor choose an Xcode project with “Project…”.",
     "err.project_failed": "Could not open the project:\n{error}",
+    "status.indexing": "Indexing {folder}…",
+    "proj.scanning": "Scanning the project…",
+    "src.indexing": "Indexing the project… the source of this connection will appear when it is done.",
+    "src.class_missing": "No source file declares the class “{cls}” in {folder} ({count} source files searched).\nOpen the Xcode project that contains it with “Project…”.",
+    "src.no_declaration": "The class “{cls}” is declared in {file}, but “{name}” was not found there.",
 }

@@ -2,6 +2,7 @@
 import base64
 import io
 import os
+import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
@@ -26,11 +27,13 @@ UI = dict(bg="#ececec", bar="#e4e4e7", side="#f5f5f7", line="#cfcfd2", sel="#0a6
 HOVER_COLOR = "#ffcc00"
 ARROW_COLOR = "#ff9f0a"
 MAX_STATUS_CONNECTIONS = 3
+POLL_MS = 50                         # how often the UI checks whether a background scan has finished
 
 
 class App:
-    def __init__(self, root, path=None, project=None, settings=None, settings_path=None):
+    def __init__(self, root, path=None, project=None, settings=None, settings_path=None, background=True):
         self.root = root
+        self.background = background       # False: no worker threads (used by the tests)
         self.settings_path = settings_path
         self.settings = settings if isinstance(settings, Settings) else cfg.load(settings_path)
         set_language(self.settings.language)
@@ -39,6 +42,8 @@ class App:
         self.docs, self.doc = [], None       # open documents (tabs) and the active one
         self.project = None                  # the open Xcode project (project.Project) or None
         self.indexes = IndexCache()
+        self._pending = {}                   # folder -> documents waiting for its (running) scan
+        self._project_token = 0              # identifies the latest project scan
         # the active document is mirrored into these attributes
         self.sb = None
         self.scene = None
@@ -294,37 +299,97 @@ class App:
             return self.project.root
         return ImageIndex.guess_root(path)
 
-    def _load_indexes(self, root):
-        self.root.config(cursor="watch")
-        self.root.update_idletasks()
-        try:
-            return self.indexes.get(root)
-        finally:
-            self.root.config(cursor="")
+    # ------------------------------------------------------------------ background work
+    def _background(self, work, done):
+        """Run ``work()`` on a worker thread; ``done(result, error)`` is called later on the UI thread.
+
+        The window stays usable while a big folder is scanned. With ``background=False`` (tests) everything runs at once.
+        """
+        if not self.background:
+            try:
+                result, error = work(), None
+            except Exception as e:  # noqa: BLE001 - reported through ``done``
+                result, error = None, e
+            done(result, error)
+            return
+        box = {}
+
+        def runner():
+            try:
+                box["result"] = work()
+            except Exception as e:  # noqa: BLE001
+                box["error"] = e
+
+        thread = threading.Thread(target=runner, daemon=True)
+        thread.start()
+
+        def poll():
+            if thread.is_alive():
+                self.root.after(POLL_MS, poll)
+            else:
+                done(box.get("result"), box.get("error"))
+
+        self.root.after(POLL_MS, poll)
+
+    def _ensure_indexes(self, doc):
+        """Give ``doc`` the image / source indexes of its folder: at once when cached, otherwise from a worker thread."""
+        root = doc.root
+        cached = self.indexes.peek(root)
+        if cached is not None:
+            self._indexed(doc, root, *cached)
+            return
+        waiting = self._pending.setdefault(root, [])
+        waiting.append(doc)
+        if len(waiting) > 1:                      # a scan of this folder is already running
+            return
+
+        def finished(result, error):
+            docs = self._pending.pop(root, [])
+            if error is None:
+                self.indexes.store(root, result)
+                value = result
+            else:                                 # an unreadable folder: carry on without images and links
+                value = (ImageIndex(), SourceIndex())
+            for d in docs:
+                self._indexed(d, root, *value)
+
+        self.update_status()
+        self._background(lambda: IndexCache.build(root), finished)
+
+    def _indexed(self, doc, root, images, sources):
+        """The indexes of ``root`` are ready: link the document's connections to the source lines."""
+        if doc not in self.docs or doc.root != root:      # closed or moved to another folder in the meantime
+            return
+        doc.images, doc.sources = images, sources
+        sources.attach(doc.sb)
+        if doc is not self.doc:
+            return
+        self.images, self.sources, self.project_root = images, sources, root
+        self.update_status()
+        self.render()
+        self.srcview.show_message(t("src.empty"))
+        if self.selected is not None:
+            self.show_info(self.selected)
+            self.pick_source(self.selected)
 
     def _reroot(self, doc):
         """Point a document at the right folder (after a project was opened or closed) and link its sources again."""
         root = self._root_for(doc.path)
-        if root == doc.root:
-            return
-        doc.root = root
-        doc.images, doc.sources = self._load_indexes(root)
-        doc.sources.attach(doc.sb)
-        if doc is self.doc:
-            self.images, self.sources, self.project_root = doc.images, doc.sources, root
-            self.update_status()
-            self.render()
-            if self.selected is not None:
-                self.show_info(self.selected)
-            self.srcview.show_message(t("src.empty"))
+        if root != doc.root:
+            doc.root = root
+            if doc is self.doc:
+                self.project_root = root
+            self._ensure_indexes(doc)
 
     def update_status(self):
         root = self.project_root
-        if root:
+        if not root:
+            self.status.config(text="")
+        elif root in self._pending:
+            self.status.config(text=t("status.indexing", folder=os.path.basename(root) or root))
+        else:
             self.status.config(text=t("toolbar.sources_status", images=len(self.images.best),
                                       sources=self.sources.file_count, folder=os.path.basename(root) or root))
-        else:
-            self.status.config(text="")
 
     def open(self, path):
         """Open a storyboard / xib in a tab (an already open file is just brought to the front)."""
@@ -338,12 +403,10 @@ class App:
         except Exception as e:  # noqa: BLE001 - any parse problem is reported to the user
             messagebox.showerror(t("err.title"), t("err.load_failed", error=e))
             return None
-        root = self._root_for(path)
-        images, sources = self._load_indexes(root)
-        sources.attach(sb)
-        doc = Document(path, sb, root, images, sources)
+        doc = Document(path, sb, self._root_for(path), ImageIndex(), SourceIndex())     # empty indexes until ready
         self.docs.append(doc)
         self.tabs.add(doc.path, doc.title)
+        self._ensure_indexes(doc)
         self.activate(doc)
         return doc
 
@@ -372,6 +435,8 @@ class App:
 
     def activate(self, doc):
         """Make ``doc`` the active document: restore its scene and selection."""
+        if doc is self.doc:
+            return
         self._save_state()
         self.doc, self.sb = doc, doc.sb
         self.scene, self.selected = doc.scene, doc.selected
@@ -449,24 +514,39 @@ class App:
 
     # ------------------------------------------------------------------ project panel
     def open_project(self, path):
-        """Open an Xcode project: list its storyboard / xib files in the project panel."""
+        """Open an Xcode project: list its storyboard / xib files in the project panel (scanned in the background)."""
         try:
-            project = Project.from_path(path).scan()
+            project = Project.from_path(path)
         except (OSError, ValueError) as e:
             messagebox.showerror(t("err.title"), t("err.project_failed", error=e))
             return None
-        self.project = project
-        self.filter_entry.delete(0, "end")
-        self.fill_project_tree()
-        for doc in self.docs:
-            self._reroot(doc)
-        self._sync_project_selection()
+        self._project_token += 1
+        token = self._project_token
+        self.proj_header.config(text=project.name)
+        self.proj_hint.config(text=t("proj.scanning"))
+
+        def finished(_result, error):
+            if token != self._project_token:                  # another project was chosen (or this one closed) meanwhile
+                return
+            if error is not None:
+                messagebox.showerror(t("err.title"), t("err.project_failed", error=error))
+                self.fill_project_tree()
+                return
+            self.project = project
+            self.filter_entry.delete(0, "end")
+            self.fill_project_tree()
+            for doc in list(self.docs):
+                self._reroot(doc)
+            self._sync_project_selection()
+
+        self._background(project.scan, finished)
         return project
 
     def close_project(self):
+        self._project_token += 1                              # also cancels a scan that is still running
         self.project = None
         self.fill_project_tree()
-        for doc in self.docs:
+        for doc in list(self.docs):
             self._reroot(doc)
 
     def fill_project_tree(self):
@@ -500,21 +580,28 @@ class App:
         if self.project is None or self.doc is None:
             return
         iid = self.path2proj_iid.get(self.doc.path)
-        if iid:
+        if not iid:
+            return
+        if tuple(self.proj_tree.selection()) != (iid,):       # an unchanged selection would only raise another event
             self._busy = True
             try:
                 self.proj_tree.selection_set(iid)
-                self.proj_tree.see(iid)
             finally:
                 self._busy = False
+        self.proj_tree.see(iid)
 
     def on_project_select(self, _ev):
+        # <<TreeviewSelect>> is delivered *after* a programmatic selection_set returned, so the _busy flag cannot
+        # protect us from our own events: a file that is already shown must simply be ignored.
         if self._busy:
             return
         sel = self.proj_tree.selection()
         path = self.proj_iid2path.get(sel[0]) if sel else None
-        if path and os.path.isfile(path):
-            self.open(path)
+        if not path or not os.path.isfile(path):
+            return
+        if self.doc is not None and self.doc.path == os.path.abspath(path):
+            return
+        self.open(path)
 
     # ------------------------------------------------------------------ drawing
     def set_zoom(self, z):
@@ -535,8 +622,6 @@ class App:
             messagebox.showerror(t("err.no_pillow_title"), t("err.no_pillow"))
             return
         c = self.canvas
-        self.root.config(cursor="watch")
-        self.root.update_idletasks()
         try:
             st = self.settings
             r = Renderer(self.sb, self.images, self.zoom, st.dark, st.resolved_chrome(self.sb.is_mac),
@@ -545,10 +630,8 @@ class App:
                                       and self.selected.scene is self.scene) else None
             img = r.render(self.scene, focus=focus)
         except Exception as e:  # noqa: BLE001
-            self.root.config(cursor="")
             messagebox.showerror(t("err.render_title"), str(e))
             return
-        self.root.config(cursor="")
         pal = Pal(self.settings.dark, self.settings.theme, self.settings.accent)
         self._update_theme_label()
         c.delete("all")
@@ -630,10 +713,29 @@ class App:
         marked = self.sb.source_marks.get(path, {}) if self.sb is not None else {}
         self.srcview.show(path, self.display_path(path), lines, marked, line)
 
+    def why_no_source(self, conns):
+        """A message that explains why connections have no source line (None: nothing helpful to say)."""
+        root = self.project_root
+        if root and root in self._pending:
+            return t("src.indexing")
+        folder = os.path.basename(root) if root else ""
+        for cn in conns:
+            info = self.sources.diagnose(cn)
+            if info is None:
+                continue
+            if info[0] == "class_missing":
+                return t("src.class_missing", cls=info[1], folder=folder or "?", count=self.sources.file_count)
+            return t("src.no_declaration", cls=info[1], name=info[2], file=info[3])
+        return None
+
     def pick_source(self, n):
         """Show the source of the first connection of ``n`` that has one (keep the current file when it fits)."""
-        with_src = [c for c in list(n.out) + list(n.inc) if c.refs]
+        conns = list(n.out) + list(n.inc)
+        with_src = [c for c in conns if c.refs]
         if not with_src:
+            message = self.why_no_source(conns) if conns else None
+            if message:
+                self.srcview.show_message(message)
             return
         cur = self.srcview.path
         for cn in with_src:
@@ -810,8 +912,11 @@ class App:
         if self._busy:
             return
         sel = self.tree.selection()
-        if sel:
-            self.select(self.iid2node[sel[0]], from_tree=True)
+        if not sel:
+            return
+        node = self.iid2node.get(sel[0])
+        if node is not None and node is not self.selected:      # late events about our own selection_set are ignored
+            self.select(node, from_tree=True)
 
     def on_click(self, ev):
         hit = self.node_at(ev.x, ev.y)

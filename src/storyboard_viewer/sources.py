@@ -69,6 +69,16 @@ def _literal_lines(lines, text):
     return [i + 1 for i, line in enumerate(lines) if pat.search(line)]
 
 
+SYSTEM_PREFIXES = ("NS", "UI", "WK", "MK", "SK", "AV", "CA", "CK", "SC")
+
+
+def is_system_class(name):
+    """True for names that look like Apple framework classes (``NSResponder``, ``UIViewController`` ...)."""
+    if name == "FirstResponder":
+        return True
+    return len(name) > 2 and name[:2] in SYSTEM_PREFIXES and name[2].isupper()
+
+
 def _own_class(node):
     return node.el.get("customClass") if node is not None else None
 
@@ -139,17 +149,21 @@ class SourceIndex:
         return sorted(self.classes.get(name, ()), key=lambda p: (_RANK[os.path.splitext(p)[1].lower()], p))
 
     # ---- locating connections
-    def locate(self, conn):
-        """All source references of a connection, best match first."""
+    @staticmethod
+    def _target(conn):
+        """(class name, line finder, key) describing what to look for, or (None, None, None)."""
         kind, el = conn.kind, conn.el
         if kind in ("outlet", "outletCollection"):
-            cls, finder, key = _own_class(conn.owner), _outlet_lines, el.get("property")
-        elif kind == "action":
-            cls, finder, key = _own_class(conn.dest), _action_lines, el.get("selector")
-        elif kind == "segue" and el.get("identifier"):
-            cls, finder, key = _inherited_class(conn.owner), _literal_lines, el.get("identifier")
-        else:
-            return []
+            return _own_class(conn.owner), _outlet_lines, el.get("property")
+        if kind == "action":
+            return _own_class(conn.dest), _action_lines, el.get("selector")
+        if kind == "segue" and el.get("identifier"):
+            return _inherited_class(conn.owner), _literal_lines, el.get("identifier")
+        return None, None, None
+
+    def locate(self, conn):
+        """All source references of a connection, best match first."""
+        cls, finder, key = self._target(conn)
         if not cls or not key:
             return []
         refs = []
@@ -160,6 +174,19 @@ class SourceIndex:
             for ln in finder(lines, key)[:MAX_REFS_PER_FILE]:
                 refs.append(SourceRef(path, ln, lines[ln - 1].strip()))
         return refs
+
+    def diagnose(self, conn):
+        """Why does ``conn`` have no source? ``("class_missing", cls)``, ``("no_declaration", cls, key, file)`` or None.
+
+        None means there is nothing useful to say (a system class such as ``NSResponder``, or nothing to look for).
+        """
+        cls, _finder, key = self._target(conn)
+        if not cls or not key or is_system_class(cls):
+            return None
+        files = self.class_files(cls)
+        if not files:
+            return ("class_missing", cls)
+        return ("no_declaration", cls, key, os.path.basename(files[0]))
 
     def attach(self, sb):
         """Fill ``conn.refs`` for every connection of the document. Returns the number of connections with a source."""

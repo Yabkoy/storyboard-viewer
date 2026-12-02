@@ -28,13 +28,28 @@ class IndexCache:
     def __init__(self):
         self._cache = {}
 
+    def peek(self, root):
+        """The cached ``(ImageIndex, SourceIndex)`` of a folder, or None when it was not scanned yet."""
+        return self._cache.get(root)
+
+    @staticmethod
+    def build(root):
+        """Scan a folder. Touches no shared state, so it may run on a worker thread."""
+        images, sources = ImageIndex(), SourceIndex()
+        images.scan(root)
+        sources.scan(root)
+        return images, sources
+
+    def store(self, root, value):
+        self._cache[root] = value
+
     def get(self, root):
-        if root not in self._cache:
-            images, sources = ImageIndex(), SourceIndex()
-            images.scan(root)
-            sources.scan(root)
-            self._cache[root] = (images, sources)
-        return self._cache[root]
+        """The indexes of a folder (scanned on first use)."""
+        value = self.peek(root)
+        if value is None:
+            value = self.build(root)
+            self.store(root, value)
+        return value
 
     def drop(self, root=None):
         """Forget one folder (or everything) so that the next ``get`` scans again."""

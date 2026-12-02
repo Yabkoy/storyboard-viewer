@@ -108,4 +108,9 @@ STRINGS = {
     "scenes.title": "Szenen",
     "canvas.empty": "Öffne ein Storyboard oder XIB mit „Öffnen…“\noder wähle ein Xcode-Projekt mit „Projekt…“.",
     "err.project_failed": "Das Projekt konnte nicht geöffnet werden:\n{error}",
+    "status.indexing": "{folder} wird indiziert…",
+    "proj.scanning": "Projekt wird durchsucht…",
+    "src.indexing": "Projekt wird indiziert… die Quelle dieser Verbindung erscheint, sobald es fertig ist.",
+    "src.class_missing": "Keine Quelldatei in {folder} deklariert die Klasse „{cls}“ ({count} Quelldateien durchsucht).\nÖffne das Xcode-Projekt, das sie enthält, mit „Projekt…“.",
+    "src.no_declaration": "Die Klasse „{cls}“ ist in {file} deklariert, aber „{name}“ wurde dort nicht gefunden.",
 }
