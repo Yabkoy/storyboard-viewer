@@ -91,6 +91,8 @@ Galeria wszystkich wyglądów jest w [README.md](README.md#menu-bar).
   **×** obok nazwy projektu zamyka projekt (zakładki zostają).
 - Z wiersza poleceń `--project ŚCIEŻKA` (`.xcodeproj`, `.xcworkspace` lub folder) otwiera panel projektu, a nazwa pliku otwiera zakładkę:
   `storyboard-viewer MyApp/Main.storyboard --project MyApp.xcodeproj`.
+- **Duże projekty nie blokują okna.** Projekt oraz obrazki i kod folderu są skanowane w tle: zakładka otwiera się od razu, pasek stanu pokazuje
+  *Indeksowanie …*, a obrazki i powiązania **Plik / Linia** pojawiają się, gdy skan się skończy.
 - Przy wypisywaniu projektu pomijane są: `Pods`, `Carthage`, `node_modules`, `build`, `DerivedData`, foldery ukryte, `*.xcassets`,
   `*.framework`, `*.xcframework`, `*.app`, `*.bundle` oraz skompilowane pliki `.storyboardc` / `.nib`.
 
@@ -119,6 +121,9 @@ a każde połączenie jest wyszukiwane w klasie, do której należy:
 | `action` | klasa *celu* (`destination` w iOS, `target` w macOS) | `func nazwa`, `- (IBAction)nazwa:`, `def nazwa`, `void nazwa`, `fun nazwa` |
 | `segue` z `identifier` | klasa najbliższego kontrolera widoku | literał `"identifier"` |
 
+- Gdy element ma połączenia, a nie znaleziono dla nich linii kodu, **podgląd źródła mówi dlaczego** zamiast pozostać pusty: projekt jest jeszcze
+  indeksowany; klasy nie ma w otwartym projekcie (otwórz właściwy przyciskiem **Projekt…**); albo klasa została znaleziona, ale nie ma w niej deklaracji
+  outletu / akcji / segue. Klasy Apple (`NSResponder`, `UIViewController` …) nie potrzebują źródła i nie są zgłaszane.
 - Objective-C: implementacja (`.m`) ma pierwszeństwo przed nagłówkiem (`.h`); linia z nagłówka zostaje jako druga referencja.
 - Właściwości odziedziczone z klas systemowych (`window`, `delegate` pola tekstowego …) i segue typu relationship nie mają źródła –
   pokazują puste komórki.

@@ -5,7 +5,7 @@ from unittest import mock
 
 from storyboard_viewer import sources
 from storyboard_viewer.model import Storyboard
-from storyboard_viewer.sources import SourceIndex, SourceRef
+from storyboard_viewer.sources import SourceIndex, SourceRef, is_system_class
 from support import MAC, PROJECT
 
 XIB = os.path.join(os.path.dirname(MAC), "PreferencesWindow.xib")
@@ -255,6 +255,56 @@ class SourceParsingTests(unittest.TestCase):
             idx.scan(other)
         self.assertEqual(idx.classes, {})
         self.assertEqual(idx.file_count, 0)
+
+
+class DiagnoseTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = self.tmp.name
+
+    def doc(self, body="", controller="", cls="Foo"):
+        path = os.path.join(self.root, "S.storyboard")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB"><scenes><scene sceneID="s"><objects>'
+                    '<viewController id="vc" customClass="%s"><view key="view" id="v"><rect key="frame" x="0" y="0" width="9" height="9"/>'
+                    '<subviews><button id="b"><rect key="frame" x="0" y="0" width="9" height="9"/>%s</button></subviews></view>%s'
+                    '</viewController></objects></scene></scenes></document>' % (cls, body, controller))
+        sb = Storyboard(path)
+        index = SourceIndex()
+        index.scan(self.root)
+        index.attach(sb)
+        return sb, index
+
+    def test_system_class_names(self):
+        for name in ("NSResponder", "NSApplication", "UIViewController", "UITableViewCell", "FirstResponder", "WKWebView"):
+            self.assertTrue(is_system_class(name), name)
+        for name in ("MainViewController", "AppDelegate", "Nested", "NS", "UIhelper", "Foo"):
+            self.assertFalse(is_system_class(name), name)
+
+    def test_class_is_not_in_the_project(self):
+        sb, index = self.doc('<connections><action selector="go:" destination="vc" id="a"/></connections>')
+        self.assertEqual(index.diagnose(sb.nodes["b"].out[0]), ("class_missing", "Foo"))
+
+    def test_class_is_found_but_the_declaration_is_not(self):
+        write(self.root, "Foo.swift", "class Foo {\n}\n")
+        sb, index = self.doc('<connections><action selector="go:" destination="vc" id="a"/></connections>')
+        self.assertEqual(index.diagnose(sb.nodes["b"].out[0]), ("no_declaration", "Foo", "go:", "Foo.swift"))
+
+    def test_outlets_and_segues_are_diagnosed_too(self):
+        sb, index = self.doc('<connections><segue destination="vc" kind="show" identifier="next" id="s"/></connections>',
+                             '<connections><outlet property="label" destination="b" id="o"/></connections>')
+        self.assertEqual(index.diagnose(sb.nodes["vc"].out[0]), ("class_missing", "Foo"))
+        self.assertEqual(index.diagnose(sb.nodes["b"].out[0]), ("class_missing", "Foo"))
+
+    def test_nothing_to_say_about_system_classes_and_unlocatable_connections(self):
+        sb, index = self.doc('<connections><action selector="go:" destination="vc" id="a"/>'
+                             '<segue destination="vc" kind="show" id="s"/></connections>', cls="NSResponder")
+        self.assertIsNone(index.diagnose(sb.nodes["b"].out[0]))             # an action of a system class
+        sb, index = self.doc('<connections><segue destination="vc" kind="show" id="s"/></connections>')
+        self.assertIsNone(index.diagnose(sb.nodes["b"].out[0]))             # a segue without an identifier
+        sb, index = self.doc('<connections><outlet property="delegate" destination="vc" id="o"/></connections>')
+        self.assertIsNone(index.diagnose(sb.nodes["b"].out[0]))             # an outlet of a plain control
 
 
 if __name__ == "__main__":

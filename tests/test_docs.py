@@ -70,6 +70,12 @@ class ReadmeTests(unittest.TestCase):
             for word in (".xcodeproj", ".storyboard", ".xib", "Ctrl+W", "Ctrl+Tab", "Ctrl+Shift+O"):
                 self.assertIn(word, text, (name, word))
 
+    def test_background_indexing_and_source_diagnostics_are_documented(self):
+        for name in ("README.md", "README.pl.md"):
+            text = read(name)
+            self.assertIn("Indexing" if name == "README.md" else "Indeksowanie", text, name)
+            self.assertIn("NSResponder", text, name)
+
     def test_menu_bar_is_documented_in_both_readmes(self):
         for name in ("README.md", "README.pl.md"):
             text = read(name)

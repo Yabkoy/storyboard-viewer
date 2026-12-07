@@ -3,6 +3,8 @@ import importlib
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -77,7 +79,7 @@ class GuiBase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.spath = os.path.join(tmp.name, "settings.json")
-        self.app = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath)
+        self.app = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath, background=False)
         self.app.canvas.canvasx = lambda v: v
         self.app.canvas.canvasy = lambda v: v
 
@@ -493,7 +495,7 @@ class DocumentTabsTests(GuiBase):
         app.canvas.delete.assert_any_call("all")
 
     def test_application_without_a_file_starts_empty(self):
-        app = self.gui.App(mock.MagicMock(), settings_path=self.spath)
+        app = self.gui.App(mock.MagicMock(), settings_path=self.spath, background=False)
         self.assertEqual((app.docs, app.doc), ([], None))
         self.assertEqual(app.canvas.create_text.call_args.kwargs["text"], t("canvas.empty"))
         self.assertEqual(app.tree.insert.call_count, 0)
@@ -573,7 +575,7 @@ class DocumentTabsTests(GuiBase):
         for seq in ("<Control-w>", "<Control-Tab>", "<Control-Shift-Tab>", "<Control-O>"):
             self.assertIn(seq, bound, seq)
         with mock.patch.object(self.gui.osutil, "modifier_key", return_value="Command"):
-            mac_app = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath)
+            mac_app = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath, background=False)
         bound = [c.args[0] for c in mac_app.root.bind.call_args_list]
         self.assertIn("<Command-w>", bound)
         self.assertIn("<Command-O>", bound)
@@ -586,7 +588,7 @@ class DocumentTabsTests(GuiBase):
                 raise self.tk.TclError("bad event type or keysym")
 
         root.bind.side_effect = bind
-        app = self.gui.App(root, MAC, settings_path=self.spath)
+        app = self.gui.App(root, MAC, settings_path=self.spath, background=False)
         self.assertEqual(len(app.docs), 1)
 
     def test_hover_state_is_reset_when_the_tab_changes(self):
@@ -742,10 +744,10 @@ class ProjectPanelTests(GuiBase):
             self.assertEqual(inserted(self.app.proj_tree), [])
 
     def test_project_can_be_given_to_the_constructor(self):
-        app = self.gui.App(mock.MagicMock(), project=PROJECT, settings_path=self.spath)
+        app = self.gui.App(mock.MagicMock(), project=PROJECT, settings_path=self.spath, background=False)
         self.assertEqual(app.project.name, "MacApp")
         self.assertEqual(app.docs, [])
-        app2 = self.gui.App(mock.MagicMock(), MAC, project=PROJECT, settings_path=self.spath)
+        app2 = self.gui.App(mock.MagicMock(), MAC, project=PROJECT, settings_path=self.spath, background=False)
         self.assertEqual(len(app2.docs), 1)
         self.assertEqual(os.path.realpath(app2.doc.root), os.path.realpath(PROJECT))
         self.assertIn(os.path.abspath(MAC), app2.path2proj_iid)
@@ -768,6 +770,358 @@ class ProjectPanelTests(GuiBase):
         self.app.ask_open()
         self.assertEqual(self.app.doc.path, os.path.abspath(XIB))
         self.assertIsNone(self.app.project)
+
+
+class WhyNoSourceTests(GuiBase):
+    """When an element has connections but no source line is found, the viewer says why instead of staying empty."""
+
+    def copy_to(self, folder, swift=None):
+        copy = os.path.join(folder, "Other.storyboard")
+        with open(MAC, encoding="utf-8") as src, open(copy, "w", encoding="utf-8") as dst:
+            dst.write(src.read())
+        if swift is not None:
+            with open(os.path.join(folder, "MainViewController.swift"), "w", encoding="utf-8") as f:
+                f.write(swift)
+        return copy
+
+    def last_message(self, app):
+        return app.srcview.text.insert.call_args.args[1]
+
+    def test_class_missing_from_the_project(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = self.app
+            app.open(self.copy_to(folder))
+            app.select(app.sb.nodes["VC1"])
+            self.assertIsNone(app.srcview.path)
+            self.assertEqual(self.last_message(app), t("src.class_missing", cls="MainViewController",
+                                                      folder=os.path.basename(folder), count=0))
+            self.assertIn("MainViewController", self.last_message(app))
+
+    def test_class_found_but_member_missing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = self.app
+            app.open(self.copy_to(folder, "class MainViewController {\n}\n"))
+            app.select(app.sb.nodes["VC1"])
+            self.assertEqual(self.last_message(app), t("src.no_declaration", cls="MainViewController", name="loginField",
+                                                      file="MainViewController.swift"))
+
+    def test_system_classes_do_not_replace_the_open_file(self):
+        app = self.app
+        app.select(app.sb.nodes["B1"])
+        self.assertEqual(app.srcview.path, SWIFT)
+        app.select(next(n for n in app.sb.nodes.values() if n.tag == "menuItem" and n.el.get("title") == "Quit My App"))
+        self.assertEqual(app.srcview.path, SWIFT)                           # terminate: belongs to NSResponder: nothing to explain
+
+    def test_elements_without_connections_keep_the_current_file(self):
+        app = self.app
+        app.select(app.sb.nodes["B1"])
+        app.select(app.sb.nodes["IV1"])
+        self.assertEqual(app.srcview.path, SWIFT)
+
+    def test_message_is_translated(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = self.app
+            app.open(self.copy_to(folder))
+            app.apply_settings(self.cfg.Settings(language="pl"))
+            app.select(app.sb.nodes["VC1"])
+            self.assertIn("nie deklaruje klasy", self.last_message(app))
+
+    def test_found_sources_still_win(self):
+        app = self.app
+        app.select(app.sb.nodes["VC1"])
+        self.assertEqual(app.srcview.path, SWIFT)
+
+
+class LateEventTests(GuiBase):
+    """Tk delivers <<TreeviewSelect>> *after* selection_set returned. Handlers must not answer their own events."""
+
+    def setUp(self):
+        super().setUp()
+        self.gui.filedialog.askdirectory.return_value = PROJECT
+        self.app.ask_project()
+        self.queue = []
+        self.selection = {"project": (), "scenes": ()}
+        app = self.app
+
+        def project_set(iid):
+            self.selection["project"] = (iid,)
+            self.queue.append(lambda: app.on_project_select(None))
+
+        def scenes_set(iid):
+            self.selection["scenes"] = (iid,)
+            self.queue.append(lambda: app.on_tree_select(None))
+
+        app.proj_tree.selection_set.side_effect = project_set
+        app.proj_tree.selection = lambda: self.selection["project"]
+        app.tree.selection_set.side_effect = scenes_set
+        app.tree.selection = lambda: self.selection["scenes"]
+        self.renders, self.infos = [], []
+        render, show_info = app.render, app.show_info
+        app.render = lambda: (self.renders.append(1), render())[1]
+        app.show_info = lambda n: (self.infos.append(n), show_info(n))[1]
+
+    def pump(self, limit=40):
+        steps = 0
+        while self.queue:
+            self.queue.pop(0)()
+            steps += 1
+            self.assertLessEqual(steps, limit, "event storm: the handlers keep answering their own events")
+        return steps
+
+    def test_clicking_a_file_in_the_project_tree_settles(self):
+        app = self.app
+        path = os.path.join(PROJECT, "MacApp", "Base.lproj", "PreferencesWindow.xib")
+        self.selection["project"] = (app.path2proj_iid[path],)           # the user's click
+        self.queue.append(lambda: app.on_project_select(None))
+        self.pump()
+        self.assertEqual(app.doc.path, os.path.abspath(path))
+        self.assertEqual(len(app.docs), 2)
+        self.assertLessEqual(len(self.renders), 3)                        # one render for the new tab, not an endless series
+
+    def test_opening_a_file_from_the_toolbar_does_not_reopen_it(self):
+        app = self.app
+        app.open(XIB)                                                     # selects it in the project tree -> late event
+        steps = self.pump()
+        self.assertGreaterEqual(steps, 1)                                 # the late event really arrived ...
+        self.assertEqual(len(app.docs), 2)
+        self.assertLessEqual(len(self.renders), 3)                        # ... and was ignored
+
+    def test_late_event_for_the_shown_file_is_a_no_op(self):
+        app = self.app
+        iid = app.path2proj_iid[os.path.abspath(MAC)]
+        self.selection["project"] = (iid,)
+        before = len(self.renders)
+        for _ in range(5):
+            app.on_project_select(None)
+        self.assertEqual(len(self.renders), before)
+        self.assertEqual(len(app.docs), 1)
+
+    def test_activating_the_active_document_does_nothing(self):
+        app = self.app
+        before = len(self.renders)
+        app.activate(app.doc)
+        app.open(MAC)
+        app.tabs.click(os.path.abspath(MAC))
+        self.assertEqual(len(self.renders), before)
+
+    def test_selecting_in_the_scene_tree_settles(self):
+        app = self.app
+        app.select(app.sb.nodes["B1"])                                    # raises a late <<TreeviewSelect>> of the scene tree
+        shown = len(self.infos)
+        self.pump()
+        self.assertEqual(len(self.infos), shown)                          # the late event did not redo the work
+
+    def test_user_click_in_the_scene_tree_still_works(self):
+        app = self.app
+        node = app.sb.nodes["T4"]
+        self.selection["scenes"] = (node.iid,)
+        app.on_tree_select(None)
+        self.assertIs(app.selected, node)
+
+    def test_project_selection_is_not_reset_when_it_is_already_right(self):
+        app = self.app
+        iid = app.path2proj_iid[os.path.abspath(MAC)]
+        self.selection["project"] = (iid,)
+        app.proj_tree.selection_set.reset_mock()
+        app._sync_project_selection()
+        app.proj_tree.selection_set.assert_not_called()
+        app.proj_tree.see.assert_called_with(iid)
+        self.selection["project"] = ()
+        app._sync_project_selection()
+        app.proj_tree.selection_set.assert_called_once_with(iid)
+
+
+class BackgroundTests(GuiBase):
+    """Big folders are scanned on a worker thread: the window opens at once and links arrive afterwards."""
+
+    def setUp(self):
+        super().setUp()
+        self.after = []
+        self.gate = threading.Event()
+        self.builds = []
+
+        real_build = self.gui.IndexCache.build
+
+        def slow_build(root):
+            self.builds.append(root)
+            self.gate.wait(20)
+            return real_build(root)
+
+        patcher = mock.patch.object(self.gui.IndexCache, "build", staticmethod(slow_build))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.gate.set)                                   # never leave a worker waiting
+
+    def make(self, path=None, project=None):
+        root = mock.MagicMock()
+        root.after.side_effect = lambda ms, fn: self.after.append(fn)
+        app = self.gui.App(root, path, project, settings_path=self.spath, background=True)
+        app.canvas.canvasx = lambda v: v
+        app.canvas.canvasy = lambda v: v
+        return app
+
+    def drain(self, timeout=30):
+        end = time.time() + timeout
+        while time.time() < end:
+            queue, self.after[:] = list(self.after), []
+            for fn in queue:
+                fn()
+            if not self.after:
+                return
+            time.sleep(0.005)
+        raise AssertionError("background work did not finish")
+
+    def test_the_window_opens_before_the_scan_is_done(self):
+        app = self.make(MAC)
+        self.assertEqual(len(app.docs), 1)                               # the tab and the scene are there already
+        self.assertTrue(app.drawn)
+        self.assertEqual(app.sb.nodes["B1"].out[0].refs, [])             # links are not ready yet
+        self.assertIn("Indexing", label_text(app.status))
+        app.select(app.sb.nodes["B1"])                                   # the UI keeps working meanwhile
+        self.assertIsNone(app.srcview.path)
+        photo = app.photo
+        self.gate.set()
+        self.drain()
+        self.assertTrue(app.sb.nodes["B1"].out[0].refs)
+        self.assertEqual(app.srcview.path, SWIFT)                        # the source of the selected button appears
+        self.assertIsNot(app.photo, photo)                               # drawn again, now with the images
+        self.assertIn("Images:", label_text(app.status))
+        self.assertEqual(app._pending, {})
+
+    def test_selecting_an_element_while_indexing_explains_the_wait(self):
+        app = self.make(MAC)
+        app.select(app.sb.nodes["B1"])
+        self.assertEqual(app.srcview.text.insert.call_args.args[1], t("src.indexing"))
+        self.gate.set()
+        self.drain()
+        self.assertEqual(app.srcview.path, SWIFT)                        # the real source replaces the message
+
+    def test_the_ui_thread_keeps_polling_until_the_worker_is_done(self):
+        app = self.make(MAC)
+        for _ in range(3):
+            queue, self.after[:] = list(self.after), []
+            for fn in queue:
+                fn()
+            self.assertTrue(self.after)                                  # rescheduled while the scan is blocked
+        self.assertFalse(app.sb.nodes["B1"].out[0].refs)
+        self.gate.set()
+        self.drain()
+        self.assertTrue(app.sb.nodes["B1"].out[0].refs)
+
+    def test_documents_of_one_folder_share_a_single_scan(self):
+        app = self.make(MAC)
+        app.open(XIB)
+        self.assertEqual(len(app._pending[app.docs[0].root]), 2)
+        self.gate.set()
+        self.drain()
+        self.assertEqual(len(self.builds), 1)
+        self.assertTrue(all(d.sb.source_marks for d in app.docs))
+        app.open(os.path.join(os.path.dirname(MAC), "MainMenu.xib"))     # cached now: no new scan, links at once
+        self.assertEqual(len(self.builds), 1)
+        self.assertEqual(self.after, [])
+        self.assertTrue(app.docs[-1].sb.source_marks)
+
+    def test_closing_a_document_before_its_scan_finishes(self):
+        app = self.make(MAC)
+        app.close_current()
+        self.gate.set()
+        self.drain()
+        self.assertEqual((app.docs, app._pending), ([], {}))
+
+    def test_a_failing_scan_is_not_fatal(self):
+        with mock.patch.object(self.gui.IndexCache, "build", staticmethod(lambda root: (_ for _ in ()).throw(OSError("denied")))):
+            app = self.make(MAC)
+            self.drain()
+        self.assertEqual(len(app.docs), 1)
+        self.assertEqual(app._pending, {})
+        app.select(app.sb.nodes["B1"])                                   # no links, but the viewer works
+        self.assertEqual(app.sb.nodes["B1"].out[0].refs, [])
+
+    def test_project_is_scanned_in_the_background(self):
+        gate = threading.Event()
+        real_scan = self.gui.Project.scan
+
+        def slow_scan(project):
+            gate.wait(20)
+            return real_scan(project)
+
+        self.addCleanup(gate.set)
+        with mock.patch.object(self.gui.Project, "scan", slow_scan):
+            app = self.make()
+            project = app.open_project(PROJECT)
+            self.assertEqual(project.name, "MacApp")
+            self.assertIsNone(app.project)                               # not ready: the window is not blocked
+            self.assertEqual(label_text(app.proj_hint), t("proj.scanning"))
+            self.assertEqual(label_text(app.proj_header), "MacApp")
+            gate.set()
+            self.drain()
+        self.assertIs(app.project, project)
+        self.assertEqual(label_text(app.proj_header), "MacApp · 3 files")
+        self.assertEqual(inserted(app.proj_tree), ["MacApp", "Base.lproj"] + PROJECT_FILES)
+
+    def test_choosing_another_project_supersedes_the_first_scan(self):
+        gate = threading.Event()
+        real_scan = self.gui.Project.scan
+
+        def slow_scan(project):
+            if project.name == "MacApp":
+                gate.wait(20)
+            return real_scan(project)
+
+        self.addCleanup(gate.set)
+        with tempfile.TemporaryDirectory() as other:
+            with open(os.path.join(other, "Only.storyboard"), "w") as f:
+                f.write("<document/>")
+            with mock.patch.object(self.gui.Project, "scan", slow_scan):
+                app = self.make()
+                app.open_project(PROJECT)
+                app.open_project(other)
+                gate.set()
+                self.drain()
+            self.assertEqual(os.path.realpath(app.project.root), os.path.realpath(other))
+            self.assertEqual(inserted(app.proj_tree), ["Only.storyboard"])
+
+    def test_closing_the_project_cancels_a_running_scan(self):
+        gate = threading.Event()
+        real_scan = self.gui.Project.scan
+        self.addCleanup(gate.set)
+        with mock.patch.object(self.gui.Project, "scan", lambda project: (gate.wait(20), real_scan(project))[1]):
+            app = self.make()
+            app.open_project(PROJECT)
+            app.close_project()
+            gate.set()
+            self.drain()
+        self.assertIsNone(app.project)
+        self.assertEqual(label_text(app.proj_hint), t("proj.empty"))
+
+    def test_failing_project_scan_shows_an_error(self):
+        with mock.patch.object(self.gui.Project, "scan", lambda project: (_ for _ in ()).throw(OSError("denied"))):
+            app = self.make()
+            self.gui.messagebox.showerror.reset_mock()
+            app.open_project(PROJECT)
+            self.drain()
+        self.assertTrue(self.gui.messagebox.showerror.called)
+        self.assertIsNone(app.project)
+
+    def test_open_documents_are_relinked_after_a_background_project_scan(self):
+        self.gate.set()
+        app = self.make(MAC)
+        self.drain()
+        before = app.doc.root
+        app.open_project(PROJECT)
+        self.drain()
+        self.assertEqual(os.path.realpath(app.doc.root), os.path.realpath(PROJECT))
+        self.assertNotEqual(os.path.realpath(before), os.path.realpath(app.doc.root))
+        self.assertTrue(app.sb.nodes["B1"].out[0].refs)
+        self.assertEqual(app.project_root, app.doc.root)
+        self.assertEqual(app._pending, {})
+
+    def test_no_busy_cursor_is_left_behind(self):
+        self.gate.set()
+        app = self.make(MAC)
+        self.drain()
+        for call in app.root.config.call_args_list:
+            self.assertNotEqual(call.kwargs.get("cursor"), "watch")
 
 
 class TabBarWidgetTests(GuiBase):
@@ -868,7 +1222,7 @@ class PlatformShortcutTests(GuiBase):
 
     def test_command_shortcuts_on_macos(self):
         with mock.patch.object(self.gui.osutil, "modifier_key", return_value="Command"):
-            app = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath)
+            app = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath, background=False)
         for seq in ("<Command-o>", "<Command-comma>", "<Command-plus>", "<Command-minus>"):
             self.assertIn(seq, self.bound(app.root), seq)
         self.assertIn("<Command-MouseWheel>", self.bound(app.canvas))
@@ -885,7 +1239,7 @@ class PlatformShortcutTests(GuiBase):
 
     def test_platform_fonts_are_preferred_for_the_window(self):
         self.tk.font.families.return_value = ["Segoe UI", "Arial"]
-        app = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath)
+        app = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath, background=False)
         self.assertEqual(app.fam, "Segoe UI")
 
 
@@ -1004,7 +1358,7 @@ class GuiSettingsTests(GuiBase):
 
     def test_saved_settings_are_loaded_on_start(self):
         self.cfg.save(self.cfg.Settings(theme="lion", appearance="dark", language="en"), self.spath)
-        app2 = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath)
+        app2 = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath, background=False)
         self.assertEqual((app2.settings.theme, app2.settings.dark), ("lion", True))
 
     def test_dialog_is_opened_only_once(self):
@@ -1033,7 +1387,7 @@ class GuiLanguageTests(GuiBase):
 
     def test_language_survives_a_restart(self):
         self.app.apply_settings(self.cfg.Settings(language="de"))
-        app2 = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath)
+        app2 = self.gui.App(mock.MagicMock(), MAC, settings_path=self.spath, background=False)
         self.assertEqual(i18n.current_language(), "de")
         self.assertIn("Öffnen…", [c.kwargs.get("text") for c in self.gui.ttk.Button.call_args_list])
         texts = [c.kwargs.get("text") for c in self.gui.ttk.Label.call_args_list]

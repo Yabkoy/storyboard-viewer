@@ -292,6 +292,8 @@ system and user font folders; Linux asks fontconfig. When the font has no ⌘ �
 | Text looks plain or very small | Install a font such as Inter or set `STORYBOARD_VIEWER_FONT`; use the zoom buttons. |
 | Menu shortcuts shown as `Cmd+Q` instead of `⌘Q` | The chosen font has no ⌘ glyph – harmless; set `STORYBOARD_VIEWER_FONT` to a font that has it. |
 | No images in the preview / empty File and Line columns | The project folder was not found. Open your Xcode project with **Project…** (or `--project PATH`). |
+| The status bar says *Indexing …* for a long time | A very big folder is being scanned in the background; the window stays usable and links appear when it is done. Open the Xcode project itself (not a parent folder with many projects) with **Project…**. |
+| The source viewer says *No source file declares the class …* | The class of the selected element is not inside the opened project. Open the Xcode project that contains it with **Project…** (or check the `customClass` in Interface Builder). |
 | Interface in the wrong language | Settings → Language, or `--lang en`. |
 | Strange characters in the console on Windows | `chcp 65001`, or set `PYTHONIOENCODING=utf-8`. |
 | The window is larger than my screen | Maximize or move it; the preview scrolls. Use the zoom buttons for smaller scenes. |

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.1
+- **Fixed: the window froze (busy cursor) after choosing a file in the project panel.** Selecting a file opened it and then selected it in the
+  same tree; Tk delivers `<<TreeviewSelect>>` *after* `selection_set` returned, so the handler answered its own event again and again. Handlers now
+  ignore events about what is already shown, activating the active tab is a no-op, and an unchanged selection is not set again.
+- **Fixed: no source references in project mode.** The endless refresh kept resetting the source viewer, so no element could be inspected.
+- **Background indexing**: the project and the folder's images and sources are scanned on a worker thread. A tab opens at once, the status bar shows
+  *Indexing …*, links and images appear when the scan is done; one scan is shared by all documents of a folder, a project scan can be superseded or
+  cancelled, and a failing scan no longer breaks anything. No busy cursor is used any more.
+- **The source viewer explains a missing source** (still indexing / class not in the project / declaration not found); Apple classes are not reported.
+- A static test now fails when a class defines the same method twice (a stale copy of `close_project` had once silently overridden a newer one).
+
 ## 1.5.0
 - **Tabs**: every opened storyboard / xib gets a tab in a new bar above the work area. Tabs remember their scene and selection; close
   with ×, middle click or `Ctrl+W`; `Ctrl+Tab` / `Ctrl+Shift+Tab` switch; opening an already open file just activates its tab.

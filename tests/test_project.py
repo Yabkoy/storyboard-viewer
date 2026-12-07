@@ -182,6 +182,26 @@ class DocumentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as other:
             self.assertIsNot(cache.get(other), first)
 
+    def test_peek_build_and_store(self):
+        cache = IndexCache()
+        self.assertIsNone(cache.peek(PROJECT))
+        built = IndexCache.build(PROJECT)                  # a pure function: nothing is cached by it
+        self.assertIsNone(cache.peek(PROJECT))
+        self.assertIsNot(IndexCache.build(PROJECT), built)
+        cache.store(PROJECT, built)
+        self.assertIs(cache.peek(PROJECT), built)
+        self.assertIs(cache.get(PROJECT), built)           # get() reuses what was stored
+
+    def test_build_can_run_on_a_worker_thread(self):
+        import threading
+        result = {}
+        worker = threading.Thread(target=lambda: result.setdefault("v", IndexCache.build(PROJECT)))
+        worker.start()
+        worker.join(30)
+        images, sources = result["v"]
+        self.assertEqual(sources.file_count, 5)
+        self.assertTrue(images.best)
+
     def test_drop_forces_a_rescan(self):
         cache = IndexCache()
         first = cache.get(PROJECT)

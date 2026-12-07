@@ -105,6 +105,8 @@ menu defined in a `.xib`) are drawn as drop-downs.
   **×** next to the project name closes the project (the tabs stay open).
 - From the command line `--project PATH` (a `.xcodeproj`, `.xcworkspace` or a folder) opens the project panel, and a file name opens a tab:
   `storyboard-viewer MyApp/Main.storyboard --project MyApp.xcodeproj`.
+- **Big projects stay responsive.** The project and the folder's images and sources are scanned on a background thread: a tab opens at once,
+  the status bar shows *Indexing …*, and images and **File / Line** links appear as soon as the scan finishes.
 - Skipped when listing a project: `Pods`, `Carthage`, `node_modules`, `build`, `DerivedData`, hidden folders, `*.xcassets`,
   `*.framework`, `*.xcframework`, `*.app`, `*.bundle`, compiled `.storyboardc` / `.nib` files.
 
@@ -151,6 +153,9 @@ connection is searched in the class that owns it:
 | `action` | class of the *target* (`destination` in iOS, `target` in macOS) | `func name`, `- (IBAction)name:`, `def name`, `void name`, `fun name` |
 | `segue` with an `identifier` | class of the nearest view controller | the `"identifier"` string literal |
 
+- When an element has connections but no source line is found, the **source viewer says why** instead of staying empty: the project is still
+  being indexed; the class is not in the opened project (open the right one with **Project…**); or the class was found but the declaration
+  of the outlet / action / segue was not. Apple classes (`NSResponder`, `UIViewController` …) need no source and are not reported.
 - Objective-C: the implementation (`.m`) is preferred over the header (`.h`); the header line is kept as a second reference.
 - Properties inherited from system classes (`window`, `delegate` of a text field, …) and relationship segues have no source – they
   simply show empty cells.

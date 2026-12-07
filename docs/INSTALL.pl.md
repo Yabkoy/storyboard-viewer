@@ -291,6 +291,8 @@ systemowe i użytkownika foldery fontów; Linux pyta fontconfig. Gdy font nie ma
 | Tekst wygląda prosto albo jest bardzo mały | Zainstaluj font taki jak Inter lub ustaw `STORYBOARD_VIEWER_FONT`; użyj przycisków powiększenia. |
 | Skróty menu jako `Cmd+Q` zamiast `⌘Q` | Wybrany font nie ma glifu ⌘ – to nieszkodliwe; ustaw `STORYBOARD_VIEWER_FONT` na font, który go ma. |
 | Brak obrazków w podglądzie / puste kolumny Plik i Linia | Nie znaleziono folderu projektu. Otwórz swój projekt Xcode przyciskiem **Projekt…** (lub `--project ŚCIEŻKA`). |
+| Pasek stanu długo pokazuje *Indeksowanie …* | Bardzo duży folder jest skanowany w tle; okno nadal działa, a powiązania pojawią się po zakończeniu. Otwórz sam projekt Xcode (nie folder nadrzędny z wieloma projektami) przyciskiem **Projekt…**. |
+| Podgląd źródła mówi *Żaden plik źródłowy … nie deklaruje klasy …* | Klasy zaznaczonego elementu nie ma w otwartym projekcie. Otwórz projekt Xcode, który ją zawiera, przyciskiem **Projekt…** (lub sprawdź `customClass` w Interface Builderze). |
 | Interfejs w złym języku | Ustawienia → Język albo `--lang pl`. |
 | Dziwne znaki w konsoli na Windows | `chcp 65001` albo ustaw `PYTHONIOENCODING=utf-8`. |
 | Okno jest większe niż ekran | Zmaksymalizuj lub przesuń okno; podgląd się przewija. Dla mniejszych scen użyj przycisków powiększenia. |
